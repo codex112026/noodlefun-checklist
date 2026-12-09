@@ -1,0 +1,108 @@
+name: Release
+
+# Startet mit einem Tag wie v1.0.0:
+#   git tag v1.0.0 && git push origin v1.0.0
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  UPDATE_BASE_URL: ${{ vars.UPDATE_BASE_URL }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pruefen, ob Konfiguration vorhanden ist
+        run: |
+          if [ -z "$UPDATE_BASE_URL" ]; then
+            echo "GitHub-Variable UPDATE_BASE_URL fehlt (siehe README)."; exit 1
+          fi
+
+      - name: Version aus Tag berechnen
+        id: ver
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VER" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "Tag muss vMAJOR.MINOR.PATCH heissen, z.B. v1.0.0"; exit 1
+          fi
+          CODE=$(( ${BASH_REMATCH[1]} * 10000 + ${BASH_REMATCH[2]} * 100 + ${BASH_REMATCH[3]} ))
+          echo "name=$VER" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Keystore bereitstellen
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Release-APK bauen und signieren
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle :app:assembleRelease --no-daemon \
+            -PappVersionName=${{ steps.ver.outputs.name }} \
+            -PappVersionCode=${{ steps.ver.outputs.code }} \
+            -PupdateBaseUrl="$UPDATE_BASE_URL"
+
+      - name: Signatur pruefen
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
+
+      - name: Update-Paket (dist) erstellen
+        run: |
+          VER="${{ steps.ver.outputs.name }}"
+          CODE="${{ steps.ver.outputs.code }}"
+          APK="noodlefun-checklist-${VER}.apk"
+          BASE="${UPDATE_BASE_URL%/}"
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/$APK"
+          SHA="$(sha256sum "dist/$APK" | cut -d' ' -f1)"
+          jq -n \
+            --argjson code "$CODE" \
+            --arg name "$VER" \
+            --arg url "$BASE/$APK" \
+            --arg sha "$SHA" \
+            --slurpfile n release-notes.json \
+            '{versionCode: $code, versionName: $name,
+              minSupportedVersionCode: $n[0].minSupportedVersionCode,
+              apkUrl: $url, sha256: $sha, notes: $n[0].notes}' > dist/version.json
+          cp cloudflare/_headers dist/_headers
+          cat dist/version.json
+
+      - name: Cloudflare-Pages-Projekt anlegen (falls noch nicht vorhanden)
+        uses: cloudflare/wrangler-action@v3
+        continue-on-error: true
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create noodlefun-checklist --production-branch=main
+
+      - name: Auf Cloudflare Pages veroeffentlichen
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=noodlefun-checklist --branch=main
+
+      - name: APK zusaetzlich als GitHub-Release sichern
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
