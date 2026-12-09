@@ -6,19 +6,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import at.noodlefun.checklist.ui.App
+import at.noodlefun.checklist.ui.AppViewModel
 import at.noodlefun.checklist.ui.NoodleFunTheme
 import at.noodlefun.checklist.update.UpdateViewModel
 
 class MainActivity : ComponentActivity() {
 
     private val updateViewModel: UpdateViewModel by viewModels()
+    private val appViewModel: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             NoodleFunTheme {
-                App(updateViewModel)
+                App(updateViewModel, appViewModel)
             }
         }
     }

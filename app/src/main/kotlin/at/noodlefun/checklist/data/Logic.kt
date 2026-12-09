@@ -1,0 +1,259 @@
+package at.noodlefun.checklist.data
+
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
+import java.util.Locale
+
+/** Fachlogik: Sollwerte, Beschreibungen, Status, Zeitraeume. */
+object Logic {
+
+    // ---------- Temperatur ----------
+
+    fun minOf(dev: ManagedItem): Double? = parseNum(dev.attr("min"))
+    fun maxOf(dev: ManagedItem): Double? = parseNum(dev.attr("max"))
+
+    fun isDeviation(dev: ManagedItem, v: Double): Boolean {
+        val min = minOf(dev)
+        val max = maxOf(dev)
+        return (min != null && v < min) || (max != null && v > max)
+    }
+
+    fun sollText(dev: ManagedItem): String {
+        val min = minOf(dev)
+        val max = maxOf(dev)
+        return when {
+            min != null && max != null -> "${fmtSigned(min)} … ${fmtSigned(max)} °C"
+            max != null -> "≤ ${fmtSigned(max)} °C"
+            min != null -> "≥ ${fmtSigned(min)} °C"
+            else -> "kein Sollwert"
+        }
+    }
+
+    // ---------- Texte ----------
+
+    fun yesNo(code: String): String = when (code) {
+        "ja" -> "Ja"
+        "nein" -> "Nein"
+        else -> "–"
+    }
+
+    fun acceptText(code: String): String = when (code) {
+        "angenommen" -> "Angenommen"
+        "teilweise" -> "Teilweise angenommen"
+        "abgelehnt" -> "Zurückgewiesen"
+        else -> "–"
+    }
+
+    fun modeText(code: String): String = when (code) {
+        "tag" -> "Tagesverbrauch"
+        "eingang" -> "Wareneingang"
+        "bestand" -> "Monatsendbestand"
+        else -> code
+    }
+
+    fun befundText(code: String): String = when (code) {
+        "ok" -> "In Ordnung"
+        "auffaellig" -> "AUFFÄLLIG"
+        else -> "–"
+    }
+
+    fun statusText(code: String): String = when (code) {
+        "erledigt" -> "Erledigt"
+        "offen" -> "Weitere Kontrolle erforderlich"
+        else -> "–"
+    }
+
+    fun nameOf(items: List<ManagedItem>, id: String): String = items.firstOrNull { it.id == id }?.name ?: id
+
+    // ---------- Beschreibung eines Eintrags (Verlauf) ----------
+
+    fun describe(e: Entry, lists: Map<String, List<ManagedItem>>): List<String> {
+        val v = e.values
+        val out = ArrayList<String>()
+        when (e.formId) {
+            Forms.KUEHL -> {
+                val devices = lists[ListKeys.DEVICES].orEmpty()
+                val ids = (devices.map { it.id } + v.keys.filter { it.startsWith("t.") }.map { it.removePrefix("t.") })
+                    .distinct().filter { v.containsKey("t.$it") }
+                for (id in ids) {
+                    val name = v["n.$id"] ?: nameOf(devices, id)
+                    val soll = v["s.$id"]?.let { " (Soll $it)" } ?: ""
+                    val flag = if (v["x.$id"] == "1") "  ⚠ Abweichung" else ""
+                    out.add("$name: ${v["t.$id"].orEmpty()} °C$soll$flag")
+                }
+                v["note"]?.let { out.add("Abweichung / Maßnahme: $it") }
+            }
+            Forms.WARE -> {
+                out.add("Lieferant: ${v["supplier"].orEmpty()}")
+                val n = v["lines"]?.toIntOrNull() ?: 0
+                for (i in 0 until n) {
+                    out.add(
+                        "${v["l$i.ware"].orEmpty()}, ${v["l$i.menge"].orEmpty()} · " +
+                            "Verpackung ${yesNo(v["l$i.pack"].orEmpty())} · " +
+                            "Frische ${yesNo(v["l$i.fresh"].orEmpty())} · " +
+                            "Kennzeichnung ${yesNo(v["l$i.label"].orEmpty())} · " +
+                            "Temp ${v["l$i.temp"]?.takeIf { it.isNotBlank() } ?: "–"} · " +
+                            acceptText(v["l$i.accept"].orEmpty()),
+                    )
+                    v["l$i.note"]?.let { out.add("   Abweichung / Maßnahme: $it") }
+                }
+            }
+            Forms.REINIGUNG -> {
+                val tasks = lists[ListKeys.CLEANING].orEmpty()
+                val done = tasks.filter { v["c.${it.id}"] == "1" }.map { it.name }
+                out.add("Erledigt (${done.size}):")
+                done.forEach { out.add("• $it") }
+                v["note"]?.let { out.add("Bemerkung: $it") }
+            }
+            Forms.GETRAENKE -> {
+                out.add(modeText(v["mode"].orEmpty()))
+                val drinks = lists[ListKeys.DRINKS].orEmpty()
+                for (d in drinks) v["d.${d.id}"]?.let { out.add("${d.name}: $it") }
+            }
+            Forms.SCHAEDLINGE -> {
+                for (p in Forms.pestPoints) {
+                    val b = v["p.${p.id}"] ?: continue
+                    val m = v["pm.${p.id}"]?.takeIf { it.isNotBlank() }?.let { " – Maßnahme: $it" } ?: ""
+                    out.add("${p.id} ${p.position} (${p.device}): ${befundText(b)}$m")
+                }
+                v["note"]?.let { out.add("Weitere Feststellungen: $it") }
+            }
+            Forms.MASSNAHME -> {
+                val p = Forms.pest(v["point"].orEmpty())
+                out.add("Kontrollpunkt: ${p?.let { "${it.id} ${it.position} (${it.device}, ${it.target})" } ?: "–"}")
+                out.add("Feststellung: ${v["befund"].orEmpty()}")
+                out.add("Sofortmaßnahme: ${v["sofort"].orEmpty()}")
+                v["weitere"]?.let { out.add("Weitere Maßnahmen: $it") }
+                v["nachkontrolle"]?.let { out.add("Nachkontrolle am: $it") }
+                out.add("Status: ${statusText(v["status"].orEmpty())}")
+            }
+        }
+        return out
+    }
+
+    /** true, wenn der Eintrag eine Abweichung/Auffaelligkeit enthaelt. */
+    fun hasIssue(e: Entry, lists: Map<String, List<ManagedItem>>): Boolean {
+        val v = e.values
+        return when (e.formId) {
+            Forms.KUEHL -> v.containsKey("note")
+            Forms.WARE -> v.keys.any { it.endsWith(".note") }
+            Forms.SCHAEDLINGE -> v.values.any { it == "auffaellig" }
+            Forms.MASSNAHME -> true
+            else -> false
+        }
+    }
+
+    // ---------- Status auf der Startseite ----------
+
+    data class Status(val text: String, val ok: Boolean)
+
+    fun today(): LocalDate = LocalDate.now(Tz.vienna)
+
+    private fun sameWeek(a: LocalDate, b: LocalDate): Boolean {
+        val wf = WeekFields.ISO
+        return a.get(wf.weekBasedYear()) == b.get(wf.weekBasedYear()) &&
+            a.get(wf.weekOfWeekBasedYear()) == b.get(wf.weekOfWeekBasedYear())
+    }
+
+    private fun sameMonth(a: LocalDate, b: LocalDate): Boolean = a.year == b.year && a.month == b.month
+
+    fun lastDone(entries: List<Entry>, taskId: String): Long? =
+        entries.filter { it.formId == Forms.REINIGUNG && it.values["c.$taskId"] == "1" }
+            .maxOfOrNull { it.timeMillis }
+
+    /** Beschriftung "erledigt ..." fuer eine Reinigungsaufgabe oder null. */
+    fun cleaningDoneLabel(freq: String, last: Long?, today: LocalDate = today()): String? {
+        if (last == null) return null
+        val d = last.toLocalDate()
+        return when {
+            freq == "täglich" && d == today -> "heute erledigt ✓ (${fmtTime(last)})"
+            freq == "wöchentlich" && sameWeek(d, today) -> "diese Woche erledigt ✓ (${fmtDate(last)})"
+            freq.startsWith("monatlich") && sameMonth(d, today) -> "diesen Monat erledigt ✓ (${fmtDate(last)})"
+            else -> "zuletzt: ${fmtDate(last)}"
+        }
+    }
+
+    fun statusFor(formId: String, entries: List<Entry>, lists: Map<String, List<ManagedItem>>): Status {
+        val today = today()
+        val mine = entries.filter { it.formId == formId }
+        return when (formId) {
+            Forms.KUEHL -> {
+                val t = mine.filter { it.timeMillis.toLocalDate() == today }
+                if (t.isEmpty()) Status("Heute noch nicht erfasst", false)
+                else Status("Heute erfasst ✓ (${fmtTime(t.last().timeMillis)})", true)
+            }
+            Forms.GETRAENKE -> {
+                val t = mine.filter { it.timeMillis.toLocalDate() == today && it.values["mode"] == "tag" }
+                if (t.isEmpty()) Status("Heute kein Tagesverbrauch erfasst", false)
+                else Status("Heute erfasst ✓ (${fmtTime(t.last().timeMillis)})", true)
+            }
+            Forms.REINIGUNG -> {
+                val daily = lists[ListKeys.CLEANING].orEmpty().filter { it.active && it.attr("freq") == "täglich" }
+                val doneToday = mine.filter { it.timeMillis.toLocalDate() == today }
+                    .flatMap { e -> e.values.filter { it.key.startsWith("c.") && it.value == "1" }.keys }
+                    .map { it.removePrefix("c.") }.toSet()
+                val n = daily.count { it.id in doneToday }
+                Status("Tägliche Aufgaben heute: $n/${daily.size}", daily.isNotEmpty() && n == daily.size)
+            }
+            Forms.SCHAEDLINGE -> {
+                val t = mine.filter { sameMonth(it.timeMillis.toLocalDate(), today) }
+                if (t.isEmpty()) Status("Diesen Monat noch offen", false)
+                else Status("Diesen Monat erledigt ✓ (${fmtDate(t.last().timeMillis)})", true)
+            }
+            else -> {
+                if (mine.isEmpty()) Status("Noch keine Einträge", true)
+                else Status("Zuletzt: ${fmtDateTime(mine.last().timeMillis)}", true)
+            }
+        }
+    }
+}
+
+enum class Period(val de: String, val zh: String) {
+    THIS_MONTH("Dieser Monat", "本月"),
+    LAST_MONTH("Letzter Monat", "上个月"),
+    LAST_3("Letzte 3 Monate", "最近3个月"),
+    THIS_YEAR("Dieses Jahr", "今年"),
+    ALL("Alles", "全部"),
+}
+
+object Periods {
+    private fun ms(d: LocalDate): Long = d.atStartOfDay(Tz.vienna).toInstant().toEpochMilli()
+
+    /** Start (inklusive) und Ende (exklusive) in Millisekunden. */
+    fun range(p: Period, today: LocalDate = Logic.today()): Pair<Long, Long> {
+        val first = today.withDayOfMonth(1)
+        return when (p) {
+            Period.THIS_MONTH -> ms(first) to ms(first.plusMonths(1))
+            Period.LAST_MONTH -> ms(first.minusMonths(1)) to ms(first)
+            Period.LAST_3 -> ms(first.minusMonths(2)) to ms(first.plusMonths(1))
+            Period.THIS_YEAR -> ms(today.withDayOfYear(1)) to ms(today.withDayOfYear(1).plusYears(1))
+            Period.ALL -> 0L to Long.MAX_VALUE
+        }
+    }
+
+    fun label(p: Period, today: LocalDate = Logic.today()): String {
+        val first = today.withDayOfMonth(1)
+        return when (p) {
+            Period.THIS_MONTH -> monthName(first)
+            Period.LAST_MONTH -> monthName(first.minusMonths(1))
+            Period.LAST_3 -> "${fmtDate(first.minusMonths(2))} – ${fmtDate(first.plusMonths(1).minusDays(1))}"
+            Period.THIS_YEAR -> "Jahr ${today.year}"
+            Period.ALL -> "Gesamter Zeitraum"
+        }
+    }
+
+    fun fileTag(p: Period, today: LocalDate = Logic.today()): String {
+        val first = today.withDayOfMonth(1)
+        return when (p) {
+            Period.THIS_MONTH -> "%04d-%02d".format(first.year, first.monthValue)
+            Period.LAST_MONTH -> first.minusMonths(1).let { "%04d-%02d".format(it.year, it.monthValue) }
+            Period.LAST_3 -> "letzte-3-Monate"
+            Period.THIS_YEAR -> "Jahr-${today.year}"
+            Period.ALL -> "alles"
+        }
+    }
+
+    private fun monthName(d: LocalDate): String =
+        d.month.getDisplayName(TextStyle.FULL, Locale.GERMAN) + " " + d.year
+}

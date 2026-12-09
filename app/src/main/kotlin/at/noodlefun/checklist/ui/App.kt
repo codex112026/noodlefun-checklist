@@ -1,5 +1,6 @@
 package at.noodlefun.checklist.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -7,41 +8,45 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import at.noodlefun.checklist.data.Forms
 import at.noodlefun.checklist.update.UpdateViewModel
 
-private enum class Screen { Home, Info }
-
 @Composable
-fun App(vm: UpdateViewModel) {
-    val state by vm.state.collectAsStateWithLifecycle()
-    var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
+    val update by updateVm.state.collectAsStateWithLifecycle()
+
+    BackHandler(enabled = vm.canGoBack) { vm.back() }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            when (screen) {
-                Screen.Home -> HomeScreen(
-                    state = state,
-                    onOpenInfo = { screen = Screen.Info },
-                    onShowUpdate = vm::manualCheck,
-                )
-                Screen.Info -> InfoScreen(
-                    state = state,
-                    onBack = { screen = Screen.Home },
-                    onCheck = vm::manualCheck,
-                )
+            when (val r = vm.route) {
+                Route.Home -> HomeScreen(vm, update, onShowUpdate = updateVm::manualCheck)
+                is Route.Form -> when (r.id) {
+                    Forms.KUEHL -> KuehlScreen(vm)
+                    Forms.WARE -> WareneingangScreen(vm)
+                    Forms.REINIGUNG -> ReinigungScreen(vm)
+                    Forms.GETRAENKE -> GetraenkeScreen(vm)
+                    Forms.SCHAEDLINGE -> KontrollblattScreen(vm)
+                    Forms.MASSNAHME -> MassnahmeScreen(vm)
+                    else -> HomeScreen(vm, update, onShowUpdate = updateVm::manualCheck)
+                }
+                Route.PestHub -> PestHubScreen(vm)
+                Route.PestInfo -> PestInfoScreen(vm)
+                is Route.History -> HistoryScreen(vm, r.formId)
+                Route.Export -> ExportScreen(vm)
+                Route.Settings -> SettingsScreen(vm)
+                is Route.ListEdit -> ListEditScreen(vm, r.key)
+                Route.Info -> InfoScreen(vm, update, onCheck = updateVm::manualCheck)
             }
         }
     }
 
     UpdateDialog(
-        state = state,
-        onUpdate = vm::startDownload,
-        onInstall = vm::installAgain,
-        onLater = vm::dismiss,
+        state = update,
+        onUpdate = updateVm::startDownload,
+        onInstall = updateVm::installAgain,
+        onLater = updateVm::dismiss,
     )
 }

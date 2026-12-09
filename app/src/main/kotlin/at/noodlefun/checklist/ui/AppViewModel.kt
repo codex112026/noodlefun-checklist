@@ -1,0 +1,144 @@
+package at.noodlefun.checklist.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import at.noodlefun.checklist.data.Entry
+import at.noodlefun.checklist.data.ManagedItem
+import at.noodlefun.checklist.data.Period
+import at.noodlefun.checklist.data.Store
+import at.noodlefun.checklist.pdf.Reports
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+sealed interface Route {
+    data object Home : Route
+    data class Form(val id: String) : Route
+    data object PestHub : Route
+    data object PestInfo : Route
+    data class History(val formId: String) : Route
+    data object Export : Route
+    data object Settings : Route
+    data class ListEdit(val key: String) : Route
+    data object Info : Route
+}
+
+/** Entwurf eines Formulars: bleibt erhalten, bis gespeichert wird. Leere Werte werden entfernt. */
+class FormDraft(private val map: SnapshotStateMap<String, String>, private val prefix: String) {
+    operator fun get(key: String): String = map[prefix + key] ?: ""
+
+    operator fun set(key: String, value: String) {
+        if (value.isEmpty()) map.remove(prefix + key) else map[prefix + key] = value
+    }
+
+    fun values(): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for ((k, v) in map.entries.toList()) {
+            if (k.startsWith(prefix) && v.isNotBlank()) out[k.removePrefix(prefix)] = v
+        }
+        return out
+    }
+
+    /** Entfernt alle Werte, deren Schluessel mit [p] beginnt. */
+    fun removePrefix(p: String) {
+        for (k in map.keys.toList()) if (k.startsWith(prefix + p)) map.remove(k)
+    }
+
+    fun clear() {
+        for (k in map.keys.toList()) if (k.startsWith(prefix)) map.remove(k)
+    }
+}
+
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+
+    val store = Store(application)
+    val entries: StateFlow<List<Entry>> get() = store.entries
+    val lists: StateFlow<Map<String, List<ManagedItem>>> get() = store.lists
+
+    // ---------- Navigation ----------
+
+    var route: Route by mutableStateOf(Route.Home)
+        private set
+    private val stack = ArrayList<Route>()
+
+    fun go(r: Route) {
+        stack.add(route)
+        route = r
+    }
+
+    fun back() {
+        route = if (stack.isNotEmpty()) stack.removeAt(stack.size - 1) else Route.Home
+    }
+
+    fun goHome() {
+        stack.clear()
+        route = Route.Home
+    }
+
+    val canGoBack: Boolean get() = route != Route.Home
+
+    // ---------- Entwuerfe ----------
+
+    private val draftMap = mutableStateMapOf<String, String>()
+    fun draft(formId: String): FormDraft = FormDraft(draftMap, "$formId|")
+
+    // ---------- Speichern ----------
+
+    val lastName: String get() = store.lastName
+
+    fun submit(formId: String, values: Map<String, String>, name: String, signature: Bitmap) {
+        store.addEntry(formId, values, name, signature)
+        draft(formId).clear()
+        toast("Gespeichert ✓ · 已保存")
+    }
+
+    fun toast(msg: String) {
+        Toast.makeText(getApplication<Application>(), msg, Toast.LENGTH_LONG).show()
+    }
+
+    fun deleteAllEntries() = store.deleteAllEntries()
+
+    // ---------- PDF ----------
+
+    var pdfBusy by mutableStateOf(false)
+        private set
+    var pdfFile: File? by mutableStateOf(null)
+        private set
+    var pdfError: String? by mutableStateOf(null)
+        private set
+
+    fun clearPdf() {
+        pdfFile = null
+        pdfError = null
+    }
+
+    fun createPdf(formId: String, period: Period) {
+        if (pdfBusy) return
+        pdfBusy = true
+        pdfFile = null
+        pdfError = null
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                val file = withContext(Dispatchers.Default) { Reports.create(app, store, formId, period) }
+                pdfFile = file
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                pdfError = e.message ?: e.javaClass.simpleName
+            }
+            pdfBusy = false
+        }
+    }
+}

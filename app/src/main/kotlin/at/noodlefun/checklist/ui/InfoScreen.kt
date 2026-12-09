@@ -1,20 +1,18 @@
 package at.noodlefun.checklist.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.noodlefun.checklist.BuildConfig
 import at.noodlefun.checklist.update.Phase
 import at.noodlefun.checklist.update.UpdateUiState
@@ -23,22 +21,11 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun InfoScreen(
-    state: UpdateUiState,
-    onBack: () -> Unit,
-    onCheck: () -> Unit,
-) {
-    BackHandler(onBack = onBack)
+fun InfoScreen(vm: AppViewModel, state: UpdateUiState, onCheck: () -> Unit) {
+    val entries by vm.entries.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TextButton(onClick = onBack) { Text("‹ Zurück · 返回") }
-        Text("Info · 信息", style = MaterialTheme.typography.headlineSmall)
+    FormScreen("Info · 信息", "", onBack = vm::back) {
         Text("NOODLE FUN Checkliste")
         Text("Alser Straße 19/5, 1080 Wien")
         HorizontalDivider()
@@ -46,6 +33,32 @@ fun InfoScreen(
         Text(statusText(state))
         val canPress = state.phase !in setOf(Phase.Checking, Phase.Downloading, Phase.NotConfigured)
         Button(onClick = onCheck, enabled = canPress) { Text("Nach Updates suchen · 检查更新") }
+        HorizontalDivider()
+        Text("Gespeicherte Einträge: ${entries.size} · 已保存记录：${entries.size}")
+        Text(
+            "Die Daten liegen nur auf diesem Gerät. Bitte regelmäßig als PDF exportieren. · 数据只保存在本机，请定期导出PDF留存。",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Button(
+            onClick = { confirmDelete = true },
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            enabled = entries.isNotEmpty(),
+        ) { Text("Alle Einträge löschen (nur Test) · 删除全部记录（仅测试）") }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Wirklich alle Einträge löschen? · 确定删除全部记录？") },
+            text = { Text("Das kann nicht rückgängig gemacht werden. Echte HACCP-Aufzeichnungen dürfen nicht gelöscht werden. · 无法恢复。真实的HACCP记录不应删除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteAllEntries()
+                    confirmDelete = false
+                }) { Text("Löschen · 删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen · 取消") } },
+        )
     }
 }
 
