@@ -63,7 +63,7 @@ object ApkDownloader {
             }
 
             val hex = digest.digest().joinToString("") { "%02x".format(it) }
-            if (hex != info.sha256) {
+            if (info.sha256 != null && hex != info.sha256) {
                 part.delete()
                 throw IOException("Pruefsumme stimmt nicht")
             }

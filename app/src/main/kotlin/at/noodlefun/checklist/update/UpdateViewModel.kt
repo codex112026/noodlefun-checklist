@@ -20,7 +20,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _state = MutableStateFlow(
         UpdateUiState(
-            phase = if (BuildConfig.UPDATE_BASE_URL.isBlank()) Phase.NotConfigured else Phase.Idle,
+            phase = if (BuildConfig.UPDATE_REPO.isBlank()) Phase.NotConfigured else Phase.Idle,
         ),
     )
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
@@ -103,13 +103,13 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             try {
-                val info = UpdateChecker.fetch(BuildConfig.UPDATE_BASE_URL + "/version.json")
+                val info = UpdateChecker.fetch(BuildConfig.UPDATE_REPO)
                 if (info.versionCode > BuildConfig.VERSION_CODE) {
                     _state.update {
                         it.copy(
                             phase = Phase.Available,
                             info = info,
-                            mandatory = BuildConfig.VERSION_CODE < info.minSupportedVersionCode,
+                            mandatory = info.forced,
                             dismissed = false,
                             lastCheckedMillis = now,
                         )

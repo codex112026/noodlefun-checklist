@@ -7,7 +7,7 @@ plugins {
 // Werte kommen beim Release aus GitHub Actions (-P...), lokal gelten die Standardwerte.
 val appVersionName = providers.gradleProperty("appVersionName").getOrElse("0.1.0")
 val appVersionCode = providers.gradleProperty("appVersionCode").getOrElse("100").toInt()
-val updateBaseUrl = providers.gradleProperty("updateBaseUrl").getOrElse("").trim().trimEnd('/')
+val updateRepo = providers.gradleProperty("updateRepo").getOrElse("").trim()
 
 android {
     namespace = "at.noodlefun.checklist"
@@ -19,7 +19,7 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersionName
-        buildConfigField("String", "UPDATE_BASE_URL", "\"$updateBaseUrl\"")
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
     signingConfigs {

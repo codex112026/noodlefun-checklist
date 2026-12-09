@@ -50,8 +50,7 @@ fun UpdateDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                if (info.notesDe.isNotBlank()) Text(info.notesDe)
-                if (info.notesZh.isNotBlank()) Text(info.notesZh)
+                if (info.notes.isNotBlank()) Text(info.notes)
 
                 if (state.phase == Phase.Downloading) {
                     val p = state.progress
