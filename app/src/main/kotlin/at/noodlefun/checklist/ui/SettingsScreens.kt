@@ -59,6 +59,7 @@ private fun specOf(key: String): ListSpec = when (key) {
         listOf(
             EditField("min", "Mindest-Temperatur °C (leer = keine) · 最低温度", numeric = true),
             EditField("max", "Höchst-Temperatur °C (leer = keine) · 最高温度", numeric = true),
+            EditField("default", "Standardtemperatur °C (Vorschlag) · 默认温度", numeric = true),
         ),
         "+ Gerät hinzufügen · 添加设备",
     )

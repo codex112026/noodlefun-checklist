@@ -137,6 +137,19 @@ class Store(context: Context) {
         if (!result.containsKey(ListKeys.DEVICES)) { result[ListKeys.DEVICES] = Seeds.devices; changed = true }
         if (!result.containsKey(ListKeys.DRINKS)) { result[ListKeys.DRINKS] = Seeds.drinks; changed = true }
         if (!result.containsKey(ListKeys.CLEANING)) { result[ListKeys.CLEANING] = Seeds.cleaning; changed = true }
+        // Migration: Standardtemperatur fuer bereits gespeicherte Standardgeraete nachtragen.
+        val devs = result[ListKeys.DEVICES]
+        if (devs != null) {
+            val seedDefaults = Seeds.devices.associate { it.id to it.attr("default") }
+            val migrated = devs.map { d ->
+                val sd = seedDefaults[d.id]
+                if (sd != null && !d.attrs.containsKey("default")) d.copy(attrs = d.attrs + ("default" to sd)) else d
+            }
+            if (migrated != devs) {
+                result[ListKeys.DEVICES] = migrated
+                changed = true
+            }
+        }
         if (changed) saveLists(result)
         return result
     }

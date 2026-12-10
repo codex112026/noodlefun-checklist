@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -163,6 +164,23 @@ fun ChoiceButtons(
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                 ) { Text(label, textAlign = TextAlign.Center) }
             }
+        }
+    }
+}
+
+/** Eine Zeile mit den letzten Werten, seitlich verschiebbar; Antippen uebernimmt den Wert. */
+@Composable
+fun HistoryChips(values: List<String>, suffix: String = "", onPick: (String) -> Unit) {
+    if (values.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (v in values) {
+            OutlinedButton(
+                onClick = { onPick(v) },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            ) { Text(v + suffix, maxLines = 1) }
         }
     }
 }

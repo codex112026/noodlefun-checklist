@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import at.noodlefun.checklist.data.Entry
 import at.noodlefun.checklist.data.Forms
 
 private val ACCEPT = listOf(
@@ -25,6 +26,33 @@ private val ACCEPT = listOf(
     "teilweise" to "Teilweise\n部分接收",
     "abgelehnt" to "Zurückgew.\n退回",
 )
+
+/** Die letzten bis zu 10 verschiedenen Werte je Feld (neueste zuerst). */
+private class WareHistory(
+    val suppliers: List<String>,
+    val wares: List<String>,
+    val mengen: List<String>,
+    val temps: List<String>,
+)
+
+private fun buildHistory(entries: List<Entry>): WareHistory {
+    val mine = entries.filter { it.formId == Forms.WARE }.sortedByDescending { it.timeMillis }
+
+    fun lineValues(e: Entry, key: String): List<String> {
+        val n = e.values["lines"]?.toIntOrNull() ?: 0
+        return (0 until n).mapNotNull { e.values["l$it.$key"] }
+    }
+
+    fun top(f: (Entry) -> List<String>): List<String> =
+        mine.flatMap(f).filter { it.isNotBlank() }.distinct().take(10)
+
+    return WareHistory(
+        suppliers = top { listOfNotNull(it.values["supplier"]) },
+        wares = top { lineValues(it, "ware") },
+        mengen = top { lineValues(it, "menge") },
+        temps = top { lineValues(it, "temp") },
+    )
+}
 
 @Composable
 fun WareneingangScreen(vm: AppViewModel) {
@@ -35,13 +63,7 @@ fun WareneingangScreen(vm: AppViewModel) {
     var error by remember { mutableStateOf<String?>(null) }
     val def = Forms.ware
 
-    val recent = remember(entries) {
-        entries.filter { it.formId == Forms.WARE }
-            .sortedByDescending { it.timeMillis }
-            .mapNotNull { it.values["supplier"] }
-            .distinct()
-            .take(6)
-    }
+    val hist = remember(entries) { buildHistory(entries) }
 
     fun issue(i: Int): Boolean =
         d["l$i.pack"] == "nein" || d["l$i.fresh"] == "nein" || d["l$i.label"] == "nein" ||
@@ -49,16 +71,14 @@ fun WareneingangScreen(vm: AppViewModel) {
 
     FormScreen(def.de, def.zh, onBack = vm::back) {
         TextInput("Lieferant · 供应商", d["supplier"], { d["supplier"] = it })
-        if (recent.isNotEmpty()) {
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                for (s in recent) TextButton(onClick = { d["supplier"] = s }) { Text(s) }
-            }
-        }
+        HistoryChips(hist.suppliers) { d["supplier"] = it }
         for (i in 0 until n) {
             SectionCard {
                 Text("Ware ${i + 1} · 货物 ${i + 1}", fontWeight = FontWeight.SemiBold)
                 TextInput("Ware / Produkt · 货物名称", d["l$i.ware"], { d["l$i.ware"] = it })
+                HistoryChips(hist.wares) { d["l$i.ware"] = it }
                 TextInput("Menge · 数量 (z. B. 5 kg, 2 Kartons)", d["l$i.menge"], { d["l$i.menge"] = it })
+                HistoryChips(hist.mengen) { d["l$i.menge"] = it }
                 Text("Verpackung in Ordnung? · 包装完好？", style = MaterialTheme.typography.bodyMedium)
                 ChoiceButtons(YES_NO, d["l$i.pack"], { d["l$i.pack"] = it }, bad = setOf("nein"))
                 Text("Frische / Zustand in Ordnung? · 新鲜度/状态正常？", style = MaterialTheme.typography.bodyMedium)
@@ -70,6 +90,7 @@ fun WareneingangScreen(vm: AppViewModel) {
                     d["l$i.temp"],
                     { d["l$i.temp"] = it },
                 )
+                HistoryChips(hist.temps, " °C") { d["l$i.temp"] = it }
                 Text("Annahme · 验收结果", style = MaterialTheme.typography.bodyMedium)
                 ChoiceButtons(ACCEPT, d["l$i.accept"], { d["l$i.accept"] = it }, bad = setOf("teilweise", "abgelehnt"))
                 if (issue(i)) {

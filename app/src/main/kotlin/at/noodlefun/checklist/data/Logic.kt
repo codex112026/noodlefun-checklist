@@ -30,6 +30,26 @@ object Logic {
         }
     }
 
+    /** Schnellauswahl-Werte (Code, Anzeige) fuer ein Geraet, abgeleitet aus Sollbereich und Standardwert. */
+    fun quickValues(dev: ManagedItem): List<Pair<String, String>> {
+        val min = minOf(dev)
+        val max = maxOf(dev)
+        val out = LinkedHashSet<Double>()
+        when {
+            min != null && max != null -> {
+                var v = Math.ceil(min)
+                while (v <= max + 1e-9 && out.size < 6) {
+                    out.add(v)
+                    v += 1.0
+                }
+            }
+            max != null -> for (k in 3 downTo 0) out.add(Math.floor(max) - k)
+            min != null -> for (k in 0..3) out.add(Math.ceil(min) + k)
+        }
+        parseNum(dev.attr("default"))?.let { out.add(it) }
+        return out.sorted().map { fmtNum(it) to fmtSigned(it) }
+    }
+
     // ---------- Texte ----------
 
     fun yesNo(code: String): String = when (code) {

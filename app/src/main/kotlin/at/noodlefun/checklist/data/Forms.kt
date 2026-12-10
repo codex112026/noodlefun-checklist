@@ -59,18 +59,19 @@ object ListKeys {
 object Seeds {
 
     val devices: List<ManagedItem> = listOf(
-        dev("k1", "Kühlschrank 1", "2", "4"),
-        dev("k2", "Kühlschrank 2", "2", "4"),
-        dev("k3", "Kühlschrank 3", "2", "4"),
-        dev("k4", "Kühlschrank 4", "", "4"),
-        dev("k5", "Kühlschrank 5", "", "4"),
-        dev("k6", "Kühlschrank 6", "", "4"),
-        dev("t1", "Tiefkühler 1", "", "-18"),
-        dev("t2", "Tiefkühler 2", "", "-18"),
+        dev("k1", "Kühlschrank 1", "2", "4", "3"),
+        dev("k2", "Kühlschrank 2", "2", "4", "3"),
+        dev("k3", "Kühlschrank 3", "2", "4", "3"),
+        dev("k4", "Kühlschrank 4", "", "4", "3"),
+        dev("k5", "Kühlschrank 5", "", "4", "3"),
+        dev("k6", "Kühlschrank 6", "", "4", "3"),
+        dev("t1", "Tiefkühler 1", "", "-18", "-20"),
+        dev("t2", "Tiefkühler 2", "", "-18", "-20"),
     )
 
-    private fun dev(id: String, name: String, min: String, max: String) =
-        ManagedItem(id, name, mapOf("min" to min, "max" to max))
+    /** default = vorgeschlagene Standardtemperatur (Platzhalter, in den Einstellungen anpassbar). */
+    private fun dev(id: String, name: String, min: String, max: String, default: String) =
+        ManagedItem(id, name, mapOf("min" to min, "max" to max, "default" to default))
 
     val drinks: List<ManagedItem> = listOf(
         "Coca-Cola 0.33 L", "Coca-Cola 0.5 L", "Eistee 0.33 L", "Eistee 0.5 L",

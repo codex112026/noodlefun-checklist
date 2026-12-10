@@ -2,6 +2,7 @@ package at.noodlefun.checklist.ui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,6 +16,7 @@ import at.noodlefun.checklist.data.Forms
 import at.noodlefun.checklist.data.ListKeys
 import at.noodlefun.checklist.data.Logic
 import at.noodlefun.checklist.data.fmtTime
+import at.noodlefun.checklist.data.fmtNum
 import at.noodlefun.checklist.data.parseNum
 import at.noodlefun.checklist.data.toLocalDate
 
@@ -47,6 +49,21 @@ fun KuehlScreen(vm: AppViewModel) {
         if (devices.isEmpty()) {
             Text("Keine Geräte angelegt. Bitte unter Einstellungen → Geräte hinzufügen. · 请先在设置中添加设备。")
         }
+        if (devices.any { parseNum(it.attr("default")) != null }) {
+            OutlinedButton(
+                onClick = {
+                    for (dev in devices) {
+                        val def0 = parseNum(dev.attr("default"))
+                        if (def0 != null && d["t.${dev.id}"].isBlank()) d["t.${dev.id}"] = fmtNum(def0)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Standardtemperaturen einsetzen · 填入默认温度") }
+            Text(
+                "Nur nach dem tatsächlichen Ablesen verwenden; Werte bei Abweichung bitte ändern. · 请在实际读数后再使用；如有偏差请修改。",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         for (dev in devices) {
             val raw = d["t.${dev.id}"]
             val num = parseNum(raw)
@@ -56,7 +73,8 @@ fun KuehlScreen(vm: AppViewModel) {
                     Text(dev.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Text("Soll: ${Logic.sollText(dev)}", style = MaterialTheme.typography.bodySmall)
                 }
-                NumberInput("Temperatur °C · 温度", raw, { d["t.${dev.id}"] = it }, error = bad)
+                ChoiceButtons(Logic.quickValues(dev), raw, { d["t.${dev.id}"] = it }, neutral = true)
+                NumberInput("Temperatur °C · 温度 (oder eintippen · 或手动输入)", raw, { d["t.${dev.id}"] = it }, error = bad)
                 if (bad) {
                     Text(
                         "Abweichung vom Sollwert! · 超出标准值！",
