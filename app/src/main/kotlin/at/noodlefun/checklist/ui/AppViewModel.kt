@@ -78,10 +78,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun back() {
+        if (editingId != null && route is Route.Form) cancelEdit()
         route = if (stack.isNotEmpty()) stack.removeAt(stack.size - 1) else Route.Home
     }
 
     fun goHome() {
+        cancelEdit()
         stack.clear()
         route = Route.Home
     }
@@ -93,15 +95,55 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val draftMap = mutableStateMapOf<String, String>()
     fun draft(formId: String): FormDraft = FormDraft(draftMap, "$formId|")
 
+    // ---------- Bearbeiten ----------
+
+    var editingId: String? by mutableStateOf(null)
+        private set
+    private var editingForm: String? = null
+
+    fun isEditing(formId: String): Boolean = editingId != null && editingForm == formId
+
+    /** Laedt einen vorhandenen Eintrag in das Formular zum Aendern. */
+    fun beginEdit(e: Entry) {
+        val d = draft(e.formId)
+        d.clear()
+        for ((k, v) in e.values) if (!k.startsWith("_")) d[k] = v
+        editingId = e.id
+        editingForm = e.formId
+        go(Route.Form(e.formId))
+    }
+
+    fun cancelEdit() {
+        val f = editingForm
+        if (editingId != null && f != null) draft(f).clear()
+        editingId = null
+        editingForm = null
+    }
+
     // ---------- Speichern ----------
 
     val lastName: String get() = store.lastName
 
+    /** Die zuletzt verwendeten Namen (neueste zuerst, max. 10). */
+    fun recentNames(): List<String> =
+        store.entries.value.sortedByDescending { it.timeMillis }
+            .map { it.signerName }.filter { it.isNotBlank() }.distinct().take(10)
+
     fun submit(formId: String, values: Map<String, String>, name: String, signature: Bitmap) {
-        store.addEntry(formId, values, name, signature)
+        val id = editingId
+        if (id != null && editingForm == formId) {
+            store.updateEntry(id, values, name, signature)
+            editingId = null
+            editingForm = null
+            toast("Änderung gespeichert ✓ · 修改已保存")
+        } else {
+            store.addEntry(formId, values, name, signature)
+            toast("Gespeichert ✓ · 已保存")
+        }
         draft(formId).clear()
-        toast("Gespeichert ✓ · 已保存")
     }
+
+    fun deleteEntry(id: String) = store.deleteEntry(id)
 
     fun toast(msg: String) {
         Toast.makeText(getApplication<Application>(), msg, Toast.LENGTH_LONG).show()

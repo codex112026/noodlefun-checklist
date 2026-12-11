@@ -68,6 +68,7 @@ fun GetraenkeScreen(vm: AppViewModel) {
     if (showSign) {
         SignatureDialog(
             initialName = vm.lastName,
+            nameHistory = vm.recentNames(),
             onDismiss = { showSign = false },
             onConfirm = { name, bmp ->
                 showSign = false

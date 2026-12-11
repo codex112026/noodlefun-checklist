@@ -47,6 +47,29 @@ class Store(context: Context) {
         return entry
     }
 
+    /** Aendert einen Eintrag (Zeitpunkt bleibt); die Aenderung wird im Eintrag vermerkt. */
+    fun updateEntry(id: String, values: Map<String, String>, name: String, signature: Bitmap?) {
+        val old = _entries.value.firstOrNull { it.id == id } ?: return
+        if (signature != null) {
+            File(sigDir, "$id.png").outputStream().use { signature.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val v = LinkedHashMap(values)
+        v["_origSigner"] = old.values["_origSigner"] ?: old.signerName
+        v["_editedAt"] = System.currentTimeMillis().toString()
+        val updated = Entry(old.id, old.formId, old.timeMillis, v, name.trim())
+        val list = _entries.value.map { if (it.id == id) updated else it }
+        saveEntries(list)
+        _entries.value = list
+        lastName = name.trim()
+    }
+
+    fun deleteEntry(id: String) {
+        File(sigDir, "$id.png").delete()
+        val list = _entries.value.filter { it.id != id }
+        saveEntries(list)
+        _entries.value = list
+    }
+
     fun signatureFile(entryId: String): File? = File(sigDir, "$entryId.png").takeIf { it.exists() }
 
     /** Nur fuer Tests: loescht alle Eintraege und Unterschriften (Listen bleiben). */

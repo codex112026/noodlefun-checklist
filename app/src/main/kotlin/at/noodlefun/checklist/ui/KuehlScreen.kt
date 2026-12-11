@@ -1,7 +1,6 @@
 package at.noodlefun.checklist.ui
 
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -110,6 +109,7 @@ fun KuehlScreen(vm: AppViewModel) {
     if (showSign) {
         SignatureDialog(
             initialName = vm.lastName,
+            nameHistory = vm.recentNames(),
             onDismiss = { showSign = false },
             onConfirm = { name, bmp ->
                 showSign = false
@@ -118,6 +118,7 @@ fun KuehlScreen(vm: AppViewModel) {
                     val num = parseNum(d["t.${dev.id}"]) ?: continue
                     values["n.${dev.id}"] = dev.name
                     values["s.${dev.id}"] = Logic.sollText(dev)
+                    values.remove("x.${dev.id}")
                     if (Logic.isDeviation(dev, num)) values["x.${dev.id}"] = "1"
                 }
                 vm.submit(Forms.KUEHL, values, name, bmp)

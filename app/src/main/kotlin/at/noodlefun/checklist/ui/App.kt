@@ -1,11 +1,15 @@
 package at.noodlefun.checklist.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -20,7 +24,16 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
     BackHandler(enabled = vm.canGoBack) { vm.back() }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        Column(Modifier.padding(padding).fillMaxSize()) {
+          if (vm.editingId != null && vm.route is Route.Form) {
+            Text(
+                "Eintrag wird bearbeitet – Änderungen werden vermerkt. · 正在修改已有记录，修改会被标注。",
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary).padding(8.dp),
+                color = MaterialTheme.colorScheme.onPrimary,
+                style = MaterialTheme.typography.labelMedium,
+            )
+          }
+          Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val r = vm.route) {
                 Route.Home -> HomeScreen(vm, update, onShowUpdate = updateVm::manualCheck)
                 is Route.Form -> when (r.id) {
@@ -40,6 +53,7 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
                 is Route.ListEdit -> ListEditScreen(vm, r.key)
                 Route.Info -> InfoScreen(vm, update, onCheck = updateVm::manualCheck)
             }
+          }
         }
     }
 

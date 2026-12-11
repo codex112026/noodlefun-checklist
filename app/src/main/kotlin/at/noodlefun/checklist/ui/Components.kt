@@ -2,6 +2,9 @@ package at.noodlefun.checklist.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +52,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
@@ -224,7 +230,12 @@ fun SubmitSection(error: String?, onSubmit: () -> Unit) {
 // ---------- Unterschrift ----------
 
 @Composable
-fun SignatureDialog(initialName: String, onDismiss: () -> Unit, onConfirm: (String, Bitmap) -> Unit) {
+fun SignatureDialog(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, Bitmap) -> Unit,
+    nameHistory: List<String> = emptyList(),
+) {
     var name by remember { mutableStateOf(initialName) }
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var current by remember { mutableStateOf<List<Offset>>(emptyList()) }
@@ -241,6 +252,7 @@ fun SignatureDialog(initialName: String, onDismiss: () -> Unit, onConfirm: (Stri
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                HistoryChips(nameHistory) { name = it }
                 Text("Bitte hier unterschreiben · 请在此处签名", style = MaterialTheme.typography.bodySmall)
                 Box(
                     Modifier
@@ -316,4 +328,65 @@ fun renderSignature(strokes: List<List<Offset>>, w: Int, h: Int): Bitmap {
         canvas.drawPath(p, paint)
     }
     return bmp
+}
+
+/** Vollbild-Ansicht mit Zwei-Finger-Zoom, Verschieben und Doppeltippen. */
+@Composable
+fun ZoomImageDialog(resId: Int, onDismiss: () -> Unit) {
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var box by remember { mutableStateOf(IntSize.Zero) }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .onSizeChanged { box = it }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val ns = (scale * zoom).coerceIn(1f, 6f)
+                        val mx = box.width * (ns - 1f) / 2f
+                        val my = box.height * (ns - 1f) / 2f
+                        scale = ns
+                        offset = Offset(
+                            (offset.x + pan.x).coerceIn(-mx, mx),
+                            (offset.y + pan.y).coerceIn(-my, my),
+                        )
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        if (scale > 1f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                        }
+                    })
+                },
+        ) {
+            Image(
+                painter = painterResource(resId),
+                contentDescription = "Plan",
+                modifier = Modifier.fillMaxSize().graphicsLayer(
+                    scaleX = scale,
+                    scaleY = scale,
+                    translationX = offset.x,
+                    translationY = offset.y,
+                ),
+                contentScale = ContentScale.Fit,
+            )
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            ) { Text("Schließen · 关闭", color = Color.White) }
+            Text(
+                "Zwei Finger: zoomen · Doppeltippen: Zoom wechseln · 双指缩放，双击切换",
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            )
+        }
+    }
 }

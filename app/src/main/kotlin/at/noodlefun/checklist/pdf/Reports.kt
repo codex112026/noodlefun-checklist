@@ -65,6 +65,16 @@ object Reports {
         return BitmapFactory.decodeFile(f.path, opts)
     }
 
+    private fun nameCell(e: Entry): Cell {
+        val at = e.values["_editedAt"]?.toLongOrNull()
+        return if (at == null) Cell(e.signerName) else Cell(e.signerName + "\n(geändert ${fmtDateTime(at)})")
+    }
+
+    private fun editNote(e: Entry): String? {
+        val at = e.values["_editedAt"]?.toLongOrNull() ?: return null
+        return "Nachträglich geändert am ${fmtDateTime(at)} (ursprünglich erfasst von ${e.values["_origSigner"].orEmpty()})."
+    }
+
     private fun empty(b: PdfBuilder) =
         b.paragraph("Keine Einträge im gewählten Zeitraum. · 所选期间没有记录。")
 
@@ -99,7 +109,7 @@ object Reports {
                     if (v == null) Cell("–") else Cell(v, color = if (bad) BAD else Color.BLACK, bold = bad),
                 )
             }
-            cells.add(Cell(e.signerName))
+            cells.add(nameCell(e))
             cells.add(Cell(bitmap = loadSig(store, e.id)))
             cells.add(Cell(e.values["note"].orEmpty()))
             cells
@@ -137,7 +147,7 @@ object Reports {
                         Cell(v["l$i.temp"] ?: "–"),
                         Cell(Logic.acceptText(acc), color = if (acc != "angenommen") BAD else Color.BLACK, bold = acc != "angenommen"),
                         Cell(v["l$i.note"].orEmpty()),
-                        Cell(if (i == 0) e.signerName else ""),
+                        if (i == 0) nameCell(e) else Cell(""),
                         Cell(bitmap = if (i == 0) sig else null),
                     ),
                 )
@@ -175,7 +185,7 @@ object Reports {
                 Cell(fmtDateTime(e.timeMillis)),
                 Cell(done),
                 Cell(e.values["note"].orEmpty()),
-                Cell(e.signerName),
+                nameCell(e),
                 Cell(bitmap = loadSig(store, e.id)),
             )
         }
@@ -251,7 +261,7 @@ object Reports {
                 listOf(
                     Cell(fmtDateTime(e.timeMillis)),
                     Cell(Logic.modeText(e.values["mode"].orEmpty())),
-                    Cell(e.signerName),
+                    nameCell(e),
                     Cell(bitmap = loadSig(store, e.id)),
                 )
             },
@@ -281,6 +291,7 @@ object Reports {
                 rows,
             )
             e.values["note"]?.let { b.paragraph("Weitere Feststellungen: $it") }
+            editNote(e)?.let { b.paragraph(it) }
             loadSig(store, e.id)?.let { b.image(it, 120f, 40f) }
             b.space(6f)
         }
@@ -312,6 +323,7 @@ object Reports {
                 ),
             )
             b.table(listOf(Col("", 25f), Col("", 75f)), rows, showHeader = false)
+            editNote(e)?.let { b.paragraph(it) }
             loadSig(store, e.id)?.let { b.image(it, 120f, 40f) }
             b.space(6f)
         }

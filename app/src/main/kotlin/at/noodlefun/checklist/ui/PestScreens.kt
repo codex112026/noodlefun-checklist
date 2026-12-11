@@ -1,6 +1,7 @@
 package at.noodlefun.checklist.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
@@ -88,14 +89,16 @@ fun KontrollblattScreen(vm: AppViewModel) {
     if (showSign) {
         SignatureDialog(
             initialName = vm.lastName,
+            nameHistory = vm.recentNames(),
             onDismiss = { showSign = false },
             onConfirm = { name, bmp ->
                 showSign = false
+                val wasEditing = vm.isEditing(Forms.SCHAEDLINGE)
                 val abnormal = Forms.pestPoints.filter { d["p.${it.id}"] == "auffaellig" }
                 val firstText = abnormal.firstOrNull()?.let { d["pm.${it.id}"] }.orEmpty()
                 vm.submit(Forms.SCHAEDLINGE, d.values(), name, bmp)
                 vm.back()
-                if (abnormal.isNotEmpty()) {
+                if (abnormal.isNotEmpty() && !wasEditing) {
                     val m = vm.draft(Forms.MASSNAHME)
                     m["point"] = abnormal.first().id
                     m["befund"] = firstText
@@ -149,6 +152,7 @@ fun MassnahmeScreen(vm: AppViewModel) {
     if (showSign) {
         SignatureDialog(
             initialName = vm.lastName,
+            nameHistory = vm.recentNames(),
             onDismiss = { showSign = false },
             onConfirm = { name, bmp ->
                 showSign = false
@@ -161,6 +165,8 @@ fun MassnahmeScreen(vm: AppViewModel) {
 
 @Composable
 fun PestInfoScreen(vm: AppViewModel) {
+    var zoom by remember { mutableStateOf(false) }
+    if (zoom) ZoomImageDialog(R.drawable.pest_plan) { zoom = false }
     FormScreen("Schädlingsmonitoring – Anweisung", "虫害监测 – 员工须知", onBack = vm::back) {
         Text("Standort: Alser Straße 19/5, 1080 Wien", style = MaterialTheme.typography.bodySmall)
         SectionCard {
@@ -216,10 +222,11 @@ fun PestInfoScreen(vm: AppViewModel) {
             )
         }
         Text("Plan der Kontrollpunkte · 点位平面图", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Antippen zum Vergrößern · 点击图片放大", style = MaterialTheme.typography.bodySmall)
         Image(
             painter = painterResource(R.drawable.pest_plan),
             contentDescription = "Schädlingsmonitoring Plan",
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().clickable { zoom = true },
             contentScale = ContentScale.FillWidth,
         )
         SectionCard {
