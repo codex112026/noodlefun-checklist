@@ -170,15 +170,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         pdfBusy = true
         pdfFile = null
         pdfError = null
+        toast("PDF wird erstellt … · 正在生成PDF…")
         val app = getApplication<Application>()
         viewModelScope.launch {
             try {
                 val file = withContext(Dispatchers.Default) { Reports.create(app, store, formId, period) }
                 pdfFile = file
+                toast("PDF erstellt ✓ · PDF已生成")
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                pdfError = e.message ?: e.javaClass.simpleName
+            } catch (e: Throwable) {
+                android.util.Log.e("Checkliste", "PDF-Fehler", e)
+                pdfError = e.javaClass.simpleName + ": " + (e.message ?: "") + "\n" +
+                    e.stackTrace.take(4).joinToString("\n") { "  at " + it.fileName + ":" + it.lineNumber }
+                toast("PDF-Fehler · PDF生成失败")
             }
             pdfBusy = false
         }

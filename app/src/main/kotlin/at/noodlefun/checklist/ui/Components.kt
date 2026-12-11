@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,12 +70,18 @@ private val GreenOk = Color(0xFF2E7D32)
 
 /** Rahmen fuer alle Unterseiten: Zurueck-Knopf, Titel (DE + ZH), scrollbarer Inhalt. */
 @Composable
-fun FormScreen(title: String, zh: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun FormScreen(
+    title: String,
+    zh: String,
+    onBack: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
