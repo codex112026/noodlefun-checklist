@@ -235,7 +235,11 @@ enum class Period(val de: String, val zh: String) {
     LAST_3("Letzte 3 Monate", "最近3个月"),
     THIS_YEAR("Dieses Jahr", "今年"),
     ALL("Alles", "全部"),
+    CUSTOM("Eigener Zeitraum", "自选日期"),
 }
+
+/** Aufgeloester Zeitraum: Start (inkl.), Ende (exkl.), Anzeigetext, Dateikennung. */
+data class DateRange(val from: Long, val to: Long, val label: String, val tag: String)
 
 object Periods {
     private fun ms(d: LocalDate): Long = d.atStartOfDay(Tz.vienna).toInstant().toEpochMilli()
@@ -248,7 +252,7 @@ object Periods {
             Period.LAST_MONTH -> ms(first.minusMonths(1)) to ms(first)
             Period.LAST_3 -> ms(first.minusMonths(2)) to ms(first.plusMonths(1))
             Period.THIS_YEAR -> ms(today.withDayOfYear(1)) to ms(today.withDayOfYear(1).plusYears(1))
-            Period.ALL -> 0L to Long.MAX_VALUE
+            Period.ALL, Period.CUSTOM -> 0L to Long.MAX_VALUE
         }
     }
 
@@ -260,6 +264,7 @@ object Periods {
             Period.LAST_3 -> "${fmtDate(first.minusMonths(2))} – ${fmtDate(first.plusMonths(1).minusDays(1))}"
             Period.THIS_YEAR -> "Jahr ${today.year}"
             Period.ALL -> "Gesamter Zeitraum"
+            Period.CUSTOM -> "frei wählbar"
         }
     }
 
@@ -271,7 +276,24 @@ object Periods {
             Period.LAST_3 -> "letzte-3-Monate"
             Period.THIS_YEAR -> "Jahr-${today.year}"
             Period.ALL -> "alles"
+            Period.CUSTOM -> "frei"
         }
+    }
+
+    fun resolve(p: Period, today: LocalDate = Logic.today()): DateRange {
+        val (from, to) = range(p, today)
+        return DateRange(from, to, label(p, today), fileTag(p, today))
+    }
+
+    fun custom(fromDate: LocalDate, toDate: LocalDate): DateRange =
+        DateRange(
+            ms(fromDate), ms(toDate.plusDays(1)),
+            "${fmtDate(fromDate)} – ${fmtDate(toDate)}", "${fromDate}_${toDate}",
+        )
+
+    fun month(ym: java.time.YearMonth): DateRange {
+        val first = ym.atDay(1)
+        return DateRange(ms(first), ms(first.plusMonths(1)), monthName(first), "%04d-%02d".format(ym.year, ym.monthValue))
     }
 
     private fun monthName(d: LocalDate): String =

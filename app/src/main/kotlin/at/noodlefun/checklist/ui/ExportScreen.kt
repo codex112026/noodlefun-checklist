@@ -1,17 +1,16 @@
 package at.noodlefun.checklist.ui
 
-import android.content.ActivityNotFoundException
+import android.app.DatePickerDialog
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,20 +21,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import at.noodlefun.checklist.data.Forms
 import at.noodlefun.checklist.data.Period
 import at.noodlefun.checklist.data.Periods
-import java.io.File
+import at.noodlefun.checklist.data.Tz
+import at.noodlefun.checklist.data.fmtDate
+import java.time.LocalDate
+
+private fun pickDate(context: Context, current: LocalDate, onPick: (LocalDate) -> Unit) {
+    DatePickerDialog(
+        context,
+        { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) },
+        current.year, current.monthValue - 1, current.dayOfMonth,
+    ).show()
+}
 
 @Composable
 fun ExportScreen(vm: AppViewModel) {
     val context = LocalContext.current
     var formId by remember { mutableStateOf(Forms.KUEHL) }
     var period by remember { mutableStateOf(Period.THIS_MONTH) }
-
+    var from by remember { mutableStateOf(LocalDate.now(Tz.vienna).withDayOfMonth(1)) }
+    var to by remember { mutableStateOf(LocalDate.now(Tz.vienna)) }
     val scroll = rememberScrollState()
     val file = vm.pdfFile
+
     LaunchedEffect(vm.pdfBusy, file, vm.pdfError) {
         scroll.animateScrollTo(scroll.maxValue)
     }
@@ -52,12 +62,34 @@ fun ExportScreen(vm: AppViewModel) {
         )
         Text("Zeitraum · 期间", fontWeight = FontWeight.SemiBold)
         RadioList(
-            options = Period.entries.map { it.name to "${it.de} · ${it.zh}  (${Periods.label(it)})" },
+            options = Period.entries.map {
+                val extra = if (it == Period.CUSTOM) "" else "  (${Periods.label(it)})"
+                it.name to "${it.de} · ${it.zh}$extra"
+            },
             selected = period.name,
             onSelect = { period = Period.valueOf(it); vm.clearPdf() },
         )
+        if (period == Period.CUSTOM) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { pickDate(context, from) { from = it } },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Von · 从\n${fmtDate(from)}") }
+                OutlinedButton(
+                    onClick = { pickDate(context, to) { to = it } },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Bis · 到\n${fmtDate(to)}") }
+            }
+        }
         Button(
-            onClick = { vm.createPdf(formId, period) },
+            onClick = {
+                if (period == Period.CUSTOM && from.isAfter(to)) {
+                    Toast.makeText(context, "„Von“ liegt nach „Bis“. · 开始日期晚于结束日期。", Toast.LENGTH_LONG).show()
+                } else {
+                    val range = if (period == Period.CUSTOM) Periods.custom(from, to) else Periods.resolve(period)
+                    vm.createPdf(formId, range)
+                }
+            },
             enabled = !vm.pdfBusy,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (vm.pdfBusy) "Wird erstellt … · 生成中…" else "PDF erstellen · 生成PDF") }
@@ -73,46 +105,8 @@ fun ExportScreen(vm: AppViewModel) {
                 OutlinedButton(onClick = { openPdf(context, file) }) { Text("Öffnen · 打开") }
             }
         }
-    }
-}
-
-/** Oeffnet das PDF; ohne PDF-Programm wird der Teilen-Dialog gezeigt. */
-private fun openOrShare(context: Context, file: File) {
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uriFor(context, file), "application/pdf")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    try {
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        try {
-            sharePdf(context, file)
-        } catch (e2: Exception) {
-            Toast.makeText(context, "PDF konnte nicht geöffnet werden: ${e2.message}", Toast.LENGTH_LONG).show()
+        OutlinedButton(onClick = { vm.go(Route.Archive) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Alle PDFs ansehen / löschen · 查看/删除全部PDF")
         }
-    }
-}
-
-private fun uriFor(context: Context, file: File) =
-    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-
-private fun sharePdf(context: Context, file: File) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "application/pdf"
-        putExtra(Intent.EXTRA_STREAM, uriFor(context, file))
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(intent, "PDF"))
-}
-
-private fun openPdf(context: Context, file: File) {
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uriFor(context, file), "application/pdf")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    try {
-        context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "Kein PDF-Programm gefunden – bitte „Teilen“ benutzen. · 没有PDF阅读器，请用“分享”。", Toast.LENGTH_LONG).show()
     }
 }

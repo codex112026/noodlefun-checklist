@@ -28,5 +28,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         updateViewModel.onResume()
+        appViewModel.checkArchive()
     }
 }

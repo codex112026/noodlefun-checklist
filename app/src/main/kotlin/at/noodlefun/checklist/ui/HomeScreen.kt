@@ -103,6 +103,9 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
                 Button(onClick = { vm.go(Route.Export) }, modifier = Modifier.fillMaxWidth()) {
                     Text("PDF-Export für Behörden · 导出PDF（检查用）")
                 }
+                OutlinedButton(onClick = { vm.go(Route.Archive) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("PDF-Archiv · PDF归档")
+                }
                 OutlinedButton(onClick = { vm.go(Route.Settings) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Einstellungen · 设置")
                 }

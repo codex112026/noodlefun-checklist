@@ -10,7 +10,7 @@ import at.noodlefun.checklist.data.Forms
 import at.noodlefun.checklist.data.ListKeys
 import at.noodlefun.checklist.data.Logic
 import at.noodlefun.checklist.data.ManagedItem
-import at.noodlefun.checklist.data.Period
+import at.noodlefun.checklist.data.DateRange
 import at.noodlefun.checklist.data.Periods
 import at.noodlefun.checklist.data.Store
 import at.noodlefun.checklist.data.fmtDate
@@ -25,14 +25,38 @@ object Reports {
     private val BAD = 0xFFC00000.toInt()
     private val HF = PdfBuilder.HEADER_FILL
 
-    fun create(context: Context, store: Store, formId: String, period: Period): File {
+    /** Dateiname ohne Pfad, z. B. NoodleFun_Kuehltemperaturkontrolle_2026-12.pdf */
+    fun fileName(formId: String, tag: String): String =
+        "NoodleFun_${slug(Forms.def(formId).de)}_$tag.pdf"
+
+    /** Dateiname fuer manuell erstellte PDFs (mit Zeitstempel, ueberschreibt nichts). */
+    fun manualFileName(formId: String, tag: String): String {
+        val stamp = java.time.LocalDateTime.now(at.noodlefun.checklist.data.Tz.vienna)
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+        return "NoodleFun_${slug(Forms.def(formId).de)}_${tag}_$stamp.pdf"
+    }
+
+    /** Anzeigename einer Archivdatei "2026-11_kuehl.pdf" -> "November 2026 – Kühltemperaturkontrolle". */
+    fun archiveTitle(file: File): String {
+        val base = file.nameWithoutExtension
+        val ym = base.substringBefore('_')
+        val formId = base.substringAfter('_', "")
+        val form = Forms.all.firstOrNull { it.id == formId }
+        val month = try {
+            Periods.month(java.time.YearMonth.parse(ym)).label
+        } catch (e: Exception) {
+            ym
+        }
+        return month + " – " + (form?.de ?: formId)
+    }
+
+    fun create(context: Context, store: Store, formId: String, range: DateRange, outFile: File): File {
         val def = Forms.def(formId)
-        val (from, to) = Periods.range(period)
         val entries = store.entries.value
-            .filter { it.formId == formId && it.timeMillis >= from && it.timeMillis < to }
+            .filter { it.formId == formId && it.timeMillis >= range.from && it.timeMillis < range.to }
             .sortedBy { it.timeMillis }
         val lists = store.lists.value
-        val b = PdfBuilder(context, def.de, def.zh, "Zeitraum: ${Periods.label(period)}")
+        val b = PdfBuilder(context, def.de, def.zh, "Zeitraum: ${range.label}")
 
         when (formId) {
             Forms.KUEHL -> kuehl(b, store, entries, lists)
@@ -43,11 +67,9 @@ object Reports {
             Forms.MASSNAHME -> massnahme(b, store, entries)
         }
 
-        val dir = File(context.cacheDir, "pdfs").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "NoodleFun_${slug(def.de)}_${Periods.fileTag(period)}.pdf")
-        b.finish(file)
-        return file
+        outFile.parentFile?.mkdirs()
+        b.finish(outFile)
+        return outFile
     }
 
     private fun slug(s: String): String =

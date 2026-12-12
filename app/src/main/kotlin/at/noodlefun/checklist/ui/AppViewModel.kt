@@ -12,8 +12,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import at.noodlefun.checklist.data.Entry
 import at.noodlefun.checklist.data.ManagedItem
-import at.noodlefun.checklist.data.Period
+import at.noodlefun.checklist.data.DateRange
 import at.noodlefun.checklist.data.Store
+import at.noodlefun.checklist.pdf.Archive
 import at.noodlefun.checklist.pdf.Reports
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,7 @@ sealed interface Route {
     data object Settings : Route
     data class ListEdit(val key: String) : Route
     data object Info : Route
+    data object Archive : Route
 }
 
 /** Entwurf eines Formulars: bleibt erhalten, bis gespeichert wird. Leere Werte werden entfernt. */
@@ -165,27 +167,67 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         pdfError = null
     }
 
-    fun createPdf(formId: String, period: Period) {
+    /** Wird erhoeht, wenn sich PDF-Listen aendern (Archiv-Ansicht aktualisiert sich). */
+    var archiveTick by mutableStateOf(0)
+        private set
+
+    private var archiving = false
+
+    fun createPdf(formId: String, range: DateRange) {
         if (pdfBusy) return
         pdfBusy = true
         pdfFile = null
         pdfError = null
         toast("PDF wird erstellt … · 正在生成PDF…")
         val app = getApplication<Application>()
+        val out = java.io.File(Archive.manualDir(app), Reports.manualFileName(formId, range.tag))
         viewModelScope.launch {
             try {
-                val file = withContext(Dispatchers.Default) { Reports.create(app, store, formId, period) }
+                val file = withContext(Dispatchers.Default) { Reports.create(app, store, formId, range, out) }
                 pdfFile = file
+                archiveTick++
                 toast("PDF erstellt ✓ · PDF已生成")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                out.delete()
                 android.util.Log.e("Checkliste", "PDF-Fehler", e)
                 pdfError = e.javaClass.simpleName + ": " + (e.message ?: "") + "\n" +
                     e.stackTrace.take(4).joinToString("\n") { "  at " + it.fileName + ":" + it.lineNumber }
                 toast("PDF-Fehler · PDF生成失败")
             }
             pdfBusy = false
+        }
+    }
+
+    /** Loescht nur manuell erstellte PDFs; das Monatsarchiv kann am Handy nicht geloescht werden. */
+    fun deleteManualPdf(file: java.io.File) {
+        val dir = Archive.manualDir(getApplication<Application>()).canonicalPath
+        if (file.parentFile?.canonicalPath == dir) {
+            file.delete()
+            if (pdfFile?.path == file.path) pdfFile = null
+            archiveTick++
+        }
+    }
+
+    /** Erstellt fehlende Monatsberichte abgeschlossener Monate. */
+    fun checkArchive() {
+        if (archiving) return
+        archiving = true
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                val n = withContext(Dispatchers.Default) { Archive.catchUp(app, store) }
+                if (n > 0) {
+                    archiveTick++
+                    toast("Monatsberichte erstellt: $n · 已生成月度报告 $n 份")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                android.util.Log.e("Checkliste", "Monatsarchiv-Fehler", e)
+            }
+            archiving = false
         }
     }
 }
