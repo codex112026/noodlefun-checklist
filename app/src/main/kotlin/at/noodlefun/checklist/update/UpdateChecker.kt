@@ -22,7 +22,7 @@ object UpdateChecker {
             setRequestProperty("User-Agent", "noodlefun-checklist")
         }
         try {
-            if (conn.responseCode != 200) throw IOException("GitHub HTTP ${conn.responseCode}")
+            if (conn.responseCode != 200) throw IOException("GitHub HTTP ${conn.responseCode} (Repo: $repo)")
             val text = conn.inputStream.bufferedReader().use { it.readText() }
             parse(text)
         } finally {

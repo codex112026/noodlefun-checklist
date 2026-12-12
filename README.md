@@ -35,7 +35,7 @@ NOODLE FUN 的 Android 检查表 app（Alser Straße 19/5, 1080 Wien）。
 ### 1. 仓库
 - 仓库必须是**公开**的（和 xiaozhangben 一样）：app 通过 GitHub 公开接口读取最新 Release，私有仓库读不到。
 - 仓库里不放任何密码或密钥（密钥只放在 GitHub Secrets 里）。
-- 更新读取的仓库写在 `gradle.properties` 的 `updateRepo`，默认 `lotusVienna/noodlefun-checklist`。如果你的仓库路径不同，改这一行。
+- 更新读取的仓库在 GitHub Actions 构建时自动设为当前仓库（`github.repository`），不需要手动配置。本地调试时用 `gradle.properties` 里的 `updateRepo`。
 
 ### 2. 签名密钥（必须，且要一直用同一个）
 没有密钥就无法发布可更新的版本。GitHub 上自动构建的 debug 版每次签名都不同，所以不能覆盖更新，只能用来试一试。

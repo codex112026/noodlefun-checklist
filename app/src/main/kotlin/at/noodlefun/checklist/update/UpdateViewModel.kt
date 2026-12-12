@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -132,6 +133,13 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     private fun describe(e: Exception): String = when (e) {
         is UnknownHostException, is SocketTimeoutException, is ConnectException ->
             "Keine Verbindung zum Update-Server. · 无法连接更新服务器。"
+        is IOException ->
+            if (e.message?.contains("HTTP 404") == true) {
+                "Update-Quelle nicht gefunden (Repo: ${BuildConfig.UPDATE_REPO}). Das Repository muss öffentlich sein. · " +
+                    "找不到更新源（仓库：${BuildConfig.UPDATE_REPO}），仓库必须是公开的。"
+            } else {
+                "Fehler: ${e.message} · 出错：${e.message}"
+            }
         else ->
             "Fehler: ${e.message ?: e.javaClass.simpleName} · 出错：${e.message ?: e.javaClass.simpleName}"
     }

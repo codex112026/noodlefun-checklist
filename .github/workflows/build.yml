@@ -52,7 +52,8 @@ jobs:
         run: |
           gradle :app:assembleRelease --no-daemon \
             -PappVersionCode=${{ github.run_number }} \
-            -PappVersionName=1.0.${{ github.run_number }}
+            -PappVersionName=1.0.${{ github.run_number }} \
+            -PupdateRepo=${{ github.repository }}
 
       - name: Signatur pruefen
         run: |
