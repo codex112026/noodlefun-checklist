@@ -98,6 +98,20 @@ class Store(context: Context) {
         _lists.value = all
     }
 
+    /**
+     * "Loescht" einen Eintrag aus Listen und Formularen. Intern bleibt er als ausgeblendeter Eintrag
+     * erhalten, damit bisherige Aufzeichnungen und PDFs weiterhin den Namen zeigen.
+     */
+    fun deleteItem(key: String, id: String) {
+        val current = _lists.value[key].orEmpty()
+        val updated = current.map {
+            if (it.id == id) it.copy(active = false, attrs = it.attrs + ("deleted" to "1")) else it
+        }
+        val all = _lists.value + (key to updated)
+        saveLists(all)
+        _lists.value = all
+    }
+
     fun newItemId(key: String): String = key.take(3) + UUID.randomUUID().toString().take(8)
 
     // ---------- JSON ----------
@@ -160,6 +174,24 @@ class Store(context: Context) {
         if (!result.containsKey(ListKeys.DEVICES)) { result[ListKeys.DEVICES] = Seeds.devices; changed = true }
         if (!result.containsKey(ListKeys.DRINKS)) { result[ListKeys.DRINKS] = Seeds.drinks; changed = true }
         if (!result.containsKey(ListKeys.CLEANING)) { result[ListKeys.CLEANING] = Seeds.cleaning; changed = true }
+        if (!result.containsKey(ListKeys.LIGHTS)) { result[ListKeys.LIGHTS] = Seeds.lights; changed = true }
+
+        // Migration: neue Standardaufgaben im Reinigungsplan nachtragen (an der Stelle der Vorlage).
+        val cur = result[ListKeys.CLEANING]
+        if (cur != null) {
+            val merged = ArrayList(cur)
+            for ((i, seed) in Seeds.cleaning.withIndex()) {
+                if (merged.none { it.id == seed.id }) {
+                    val prevId = if (i > 0) Seeds.cleaning[i - 1].id else null
+                    val at = merged.indexOfFirst { it.id == prevId }
+                    if (at >= 0) merged.add(at + 1, seed) else merged.add(seed)
+                }
+            }
+            if (merged.size != cur.size) {
+                result[ListKeys.CLEANING] = merged
+                changed = true
+            }
+        }
         // Migration: Standardtemperatur fuer bereits gespeicherte Standardgeraete nachtragen.
         val devs = result[ListKeys.DEVICES]
         if (devs != null) {

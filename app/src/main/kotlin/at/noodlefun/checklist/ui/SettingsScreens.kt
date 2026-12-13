@@ -47,10 +47,11 @@ private class ListSpec(
 )
 
 private val FREQ = listOf(
-    "täglich" to "täglich",
-    "wöchentlich" to "wöchentlich",
-    "monatlich / bei Bedarf" to "monatlich / bei Bedarf",
-    "" to "noch offen",
+    "täglich" to "täglich · 每天",
+    "wöchentlich" to "wöchentlich · 每周",
+    "monatlich" to "monatlich · 每月",
+    "bei Bedarf" to "bei Bedarf · 按需",
+    "" to "noch offen · 待定",
 )
 
 private fun specOf(key: String): ListSpec = when (key) {
@@ -62,6 +63,11 @@ private fun specOf(key: String): ListSpec = when (key) {
             EditField("default", "Standardtemperatur °C (Vorschlag) · 默认温度", numeric = true),
         ),
         "+ Gerät hinzufügen · 添加设备",
+    )
+    ListKeys.LIGHTS -> ListSpec(
+        key, "Ausgangsleuchten (Sicherheitsbeleuchtung)", "出口标志灯", "Name / Standort · 名称/位置",
+        listOf(EditField("pos", "Beschreibung (optional) · 备注")),
+        "+ Leuchte hinzufügen · 添加灯",
     )
     ListKeys.DRINKS -> ListSpec(key, "Getränke", "饮料", "Name · 名称", emptyList(), "+ Getränk hinzufügen · 添加饮料")
     else -> ListSpec(
@@ -90,6 +96,9 @@ fun SettingsScreen(vm: AppViewModel) {
         Button(onClick = { vm.go(Route.ListEdit(ListKeys.CLEANING)) }, modifier = Modifier.fillMaxWidth()) {
             Text("Reinigungsplan (Methode/Mittel) · 清洁计划")
         }
+        Button(onClick = { vm.go(Route.ListEdit(ListKeys.LIGHTS)) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Ausgangsleuchten · 出口标志灯")
+        }
         Button(onClick = { vm.go(Route.ListEdit(ListKeys.DRINKS)) }, modifier = Modifier.fillMaxWidth()) {
             Text("Getränkeliste · 饮料列表")
         }
@@ -102,7 +111,7 @@ fun SettingsScreen(vm: AppViewModel) {
 @Composable
 fun ListEditScreen(vm: AppViewModel, key: String) {
     val lists by vm.lists.collectAsStateWithLifecycle()
-    val items = lists[key].orEmpty()
+    val items = lists[key].orEmpty().filter { it.attr("deleted") != "1" }
     val spec = remember(key) { specOf(key) }
     var editing by remember { mutableStateOf<ManagedItem?>(null) }
 
@@ -142,12 +151,23 @@ fun ListEditScreen(vm: AppViewModel, key: String) {
                 vm.store.saveItem(key, saved)
                 editing = null
             },
+            onDelete = if (current.name.isNotEmpty()) ({
+                vm.store.deleteItem(key, current.id)
+                editing = null
+            }) else null,
         )
     }
 }
 
 @Composable
-private fun EditDialog(spec: ListSpec, item: ManagedItem, onDismiss: () -> Unit, onSave: (ManagedItem) -> Unit) {
+private fun EditDialog(
+    spec: ListSpec,
+    item: ManagedItem,
+    onDismiss: () -> Unit,
+    onSave: (ManagedItem) -> Unit,
+    onDelete: (() -> Unit)?,
+) {
+    var confirmDelete by remember(item.id) { mutableStateOf(false) }
     var name by remember(item.id) { mutableStateOf(item.name) }
     var active by remember(item.id) { mutableStateOf(item.active) }
     val attrs = remember(item.id) { mutableStateMapOf<String, String>().apply { putAll(item.attrs) } }
@@ -173,6 +193,11 @@ private fun EditDialog(spec: ListSpec, item: ManagedItem, onDismiss: () -> Unit,
                     }
                 }
                 CheckRow(checked = active, onChange = { active = it }) { Text("Aktiv · 启用") }
+                if (onDelete != null) {
+                    TextButton(onClick = { confirmDelete = true }) {
+                        Text("Eintrag löschen · 删除此项", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         },
         confirmButton = {
@@ -183,4 +208,24 @@ private fun EditDialog(spec: ListSpec, item: ManagedItem, onDismiss: () -> Unit,
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen · 取消") } },
     )
+
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("„${item.name}“ löschen? · 删除“${item.name}”？") },
+            text = {
+                Text(
+                    "Der Eintrag verschwindet aus Liste, Formularen und Plan. Bisherige Aufzeichnungen und PDFs bleiben unverändert. · " +
+                        "此项将从列表、表格和计划中移除；已有的记录和PDF不受影响。",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) { Text("Löschen · 删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen · 取消") } },
+        )
+    }
 }

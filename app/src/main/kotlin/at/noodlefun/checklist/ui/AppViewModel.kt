@@ -28,6 +28,7 @@ sealed interface Route {
     data class Form(val id: String) : Route
     data object PestHub : Route
     data object PestInfo : Route
+    data object LightHub : Route
     data class History(val formId: String) : Route
     data object Export : Route
     data object Settings : Route
@@ -157,13 +158,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     var pdfBusy by mutableStateOf(false)
         private set
-    var pdfFile: File? by mutableStateOf(null)
+    var pdfFiles: List<File> by mutableStateOf(emptyList())
         private set
     var pdfError: String? by mutableStateOf(null)
         private set
 
     fun clearPdf() {
-        pdfFile = null
+        pdfFiles = emptyList()
         pdfError = null
     }
 
@@ -173,24 +174,41 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var archiving = false
 
-    fun createPdf(formId: String, range: DateRange) {
-        if (pdfBusy) return
+    /**
+     * Erstellt PDFs fuer die gewaehlten Formulare: [combined] = ein gemeinsames PDF,
+     * sonst je Formular ein eigenes PDF.
+     */
+    fun createPdfs(formIds: List<String>, range: DateRange, combined: Boolean) {
+        if (pdfBusy || formIds.isEmpty()) return
         pdfBusy = true
-        pdfFile = null
+        pdfFiles = emptyList()
         pdfError = null
         toast("PDF wird erstellt … · 正在生成PDF…")
         val app = getApplication<Application>()
-        val out = java.io.File(Archive.manualDir(app), Reports.manualFileName(formId, range.tag))
+        val outs = ArrayList<java.io.File>()
         viewModelScope.launch {
             try {
-                val file = withContext(Dispatchers.Default) { Reports.create(app, store, formId, range, out) }
-                pdfFile = file
+                val dir = Archive.manualDir(app)
+                val files = withContext(Dispatchers.Default) {
+                    if (combined && formIds.size > 1) {
+                        val out = java.io.File(dir, Reports.combinedFileName(range.tag))
+                        outs.add(out)
+                        listOf(Reports.createMulti(app, store, formIds, range, out))
+                    } else {
+                        formIds.map { id ->
+                            val out = java.io.File(dir, Reports.manualFileName(id, range.tag))
+                            outs.add(out)
+                            Reports.create(app, store, id, range, out)
+                        }
+                    }
+                }
+                pdfFiles = files
                 archiveTick++
                 toast("PDF erstellt ✓ · PDF已生成")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                out.delete()
+                outs.forEach { it.delete() }
                 android.util.Log.e("Checkliste", "PDF-Fehler", e)
                 pdfError = e.javaClass.simpleName + ": " + (e.message ?: "") + "\n" +
                     e.stackTrace.take(4).joinToString("\n") { "  at " + it.fileName + ":" + it.lineNumber }
@@ -205,7 +223,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val dir = Archive.manualDir(getApplication<Application>()).canonicalPath
         if (file.parentFile?.canonicalPath == dir) {
             file.delete()
-            if (pdfFile?.path == file.path) pdfFile = null
+            pdfFiles = pdfFiles.filter { it.path != file.path }
             archiveTick++
         }
     }

@@ -3,7 +3,9 @@ package at.noodlefun.checklist.ui
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,7 +20,7 @@ import at.noodlefun.checklist.data.Forms
 import at.noodlefun.checklist.data.ListKeys
 
 private val MODES = listOf(
-    "tag" to "Tagesverbrauch\n每日消耗",
+    "tag" to "Mitarbeiter + Gratis\n员工+赠饮",
     "eingang" to "Wareneingang\n进货",
     "bestand" to "Monatsende\n月末库存",
 )
@@ -37,12 +39,16 @@ fun GetraenkeScreen(vm: AppViewModel) {
         ChoiceButtons(MODES, mode, { d["mode"] = it }, neutral = true)
         Text(
             when (mode) {
-                "tag" -> "Mitarbeiterverbrauch = Eigenverbrauch + Gratisgetränke. Täglich nur die Flaschenanzahl eintragen. · 员工消耗 = 自用 + 赠送饮料，每天只填瓶数。"
+                "tag" -> "Nur Mitarbeiterverbrauch (Eigenverbrauch) und Gratisgetränke – keine Verkäufe. Täglich nur die Flaschenanzahl eintragen. · 只填员工自用和赠送的饮料（不含销售），每天只填瓶数。"
                 "eingang" -> "Gelieferte Flaschen eintragen. · 填写本次到货的瓶数。"
                 else -> "Am Monatsende Lagerbestand zählen und mit den Kassenverkäufen abgleichen. · 月底清点库存并与收银销量核对。"
             },
             style = MaterialTheme.typography.bodySmall,
         )
+        OutlinedButton(
+            onClick = { vm.go(Route.ListEdit(ListKeys.DRINKS)) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Getränkeliste bearbeiten (hinzufügen/löschen) · 编辑饮料列表（增删）") }
         if (drinks.isEmpty()) Text("Keine Getränke angelegt (Einstellungen). · 请先在设置中添加饮料。")
         SectionCard {
             for (dr in drinks) {

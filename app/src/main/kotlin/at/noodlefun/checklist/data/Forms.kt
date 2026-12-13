@@ -21,6 +21,8 @@ object Forms {
     const val GETRAENKE = "getraenke"
     const val SCHAEDLINGE = "schaedlinge"
     const val MASSNAHME = "massnahme"
+    const val NOTLICHT = "notlicht"
+    const val NOTLICHT_JAHR = "notlicht_jahr"
 
     val kuehl = FormDef(KUEHL, "Kühltemperaturkontrolle", "冷藏温度检查", "täglich")
     val ware = FormDef(WARE, "Wareneingangskontrolle", "进货验收检查", "bei jeder Lieferung")
@@ -29,8 +31,11 @@ object Forms {
     val schaedlinge = FormDef(SCHAEDLINGE, "Schädlingsmonitoring – Kontrollblatt", "虫害监测 – 检查表", "monatlich")
     val massnahme = FormDef(MASSNAHME, "Schädlingsmonitoring – Maßnahmenblatt", "虫害监测 – 措施表", "bei Auffälligkeit")
 
+    val notlicht = FormDef(NOTLICHT, "Sicherheitsbeleuchtung – Monatliche Funktionsprüfung", "出口标志灯 – 每月功能检查", "monatlich")
+    val notlichtJahr = FormDef(NOTLICHT_JAHR, "Sicherheitsbeleuchtung – Jährliche Batterie-Kapazitätsprüfung", "出口标志灯 – 每年电池容量检查", "jährlich")
+
     /** Alle Formulare (fuer Verlauf und PDF). */
-    val all = listOf(kuehl, ware, reinigung, getraenke, schaedlinge, massnahme)
+    val all = listOf(kuehl, ware, reinigung, getraenke, schaedlinge, massnahme, notlicht, notlichtJahr)
 
     fun def(id: String): FormDef = all.first { it.id == id }
 
@@ -53,6 +58,7 @@ object ListKeys {
     const val DEVICES = "devices"
     const val DRINKS = "drinks"
     const val CLEANING = "cleaning"
+    const val LIGHTS = "lights"
 }
 
 /** Ausgangswerte der verwaltbaren Listen (aus den bisherigen Papierformularen). */
@@ -80,6 +86,11 @@ object Seeds {
         "Wieselburger 0.5 L", "Gösser 0.5 L",
     ).mapIndexed { i, n -> ManagedItem("dr${i + 1}", n) }
 
+    val lights: List<ManagedItem> = listOf(
+        ManagedItem("li1", "Ausgangsleuchte 1"),
+        ManagedItem("li2", "Ausgangsleuchte 2"),
+    )
+
     private const val LABEL = "laut Produktetikett"
     private const val MANUAL = "laut Herstellerangabe"
 
@@ -106,6 +117,10 @@ object Seeds {
             "Auslaufteile abnehmen, reinigen, gründlich spülen, trocknen", "Allzweckreiniger (lebensmittelgeeignet)"),
         c(7, "Fritteuse", "油炸锅", "täglich",
             "Gerät abkühlen lassen, Behälter und Außenflächen reinigen, Fettzustand prüfen", "Fettlöser"),
+        c(27, "Dunstabzugshaube: Fettabscheideelemente – Kontrolle vor Betriebsbeginn", "排油烟罩油网 – 开店前检查", "täglich",
+            "Vor Betriebsbeginn prüfen: Filter sauber, unbeschädigt und richtig eingesetzt; bei Bedarf reinigen (Bescheid Auflage 31)", "Fettlöser (nur bei Bedarf)"),
+        c(28, "Dunstabzugshaube: Fettabscheideelemente – Reinigung (mindestens wöchentlich)", "排油烟罩油网 – 清洁（至少每周一次）", "wöchentlich",
+            "Filter ausbauen, entfetten, gründlich spülen, trocknen und wieder einsetzen; Zeitpunkt und Name werden hier dokumentiert (Bescheid Auflage 31)", "Fettlöser"),
         c(8, "Konvektomat, Backofen (Verkrustungen)", "万能蒸烤箱、烤箱去垢", "wöchentlich",
             "Reinigungsprogramm bzw. Ofenreiniger verwenden, gründlich ausspülen", "Ofen-/Konvektomatreiniger", MANUAL),
         c(9, "Edelstahlpflege", "不锈钢保养", "wöchentlich",

@@ -44,10 +44,13 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
                     Forms.GETRAENKE -> GetraenkeScreen(vm)
                     Forms.SCHAEDLINGE -> KontrollblattScreen(vm)
                     Forms.MASSNAHME -> MassnahmeScreen(vm)
+                    Forms.NOTLICHT -> NotlichtScreen(vm)
+                    Forms.NOTLICHT_JAHR -> NotlichtJahrScreen(vm)
                     else -> HomeScreen(vm, update, onShowUpdate = updateVm::manualCheck)
                 }
                 Route.PestHub -> PestHubScreen(vm)
                 Route.PestInfo -> PestInfoScreen(vm)
+                Route.LightHub -> LightHubScreen(vm)
                 is Route.History -> HistoryScreen(vm, r.formId)
                 Route.Export -> ExportScreen(vm)
                 Route.Archive -> ArchiveScreen(vm)

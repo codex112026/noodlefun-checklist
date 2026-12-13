@@ -1,12 +1,17 @@
 package at.noodlefun.checklist.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,9 +24,18 @@ private val GreenOk = Color(0xFF2E7D32)
 private val GROUPS = listOf(
     "täglich" to "Täglich · 每日",
     "wöchentlich" to "Wöchentlich · 每周",
-    "monatlich / bei Bedarf" to "Monatlich / bei Bedarf · 每月/按需",
+    "monatlich" to "Monatlich · 每月",
+    "bei Bedarf" to "Bei Bedarf · 按需",
     "" to "Häufigkeit noch nicht festgelegt · 频率待定",
 )
+
+private fun groupOf(freq: String): String = when {
+    freq == "täglich" -> "täglich"
+    freq == "wöchentlich" -> "wöchentlich"
+    freq.startsWith("monatlich") -> "monatlich"
+    freq == "bei Bedarf" -> "bei Bedarf"
+    else -> ""
+}
 
 @Composable
 fun ReinigungScreen(vm: AppViewModel) {
@@ -38,13 +52,25 @@ fun ReinigungScreen(vm: AppViewModel) {
             "Erledigte Aufgaben abhaken. Methode und Mittel stehen unter jeder Aufgabe. · 请勾选已完成的项目。",
             style = MaterialTheme.typography.bodySmall,
         )
+        OutlinedButton(
+            onClick = { vm.go(Route.ListEdit(ListKeys.CLEANING)) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Reinigungsplan bearbeiten (Aufgaben hinzufügen/löschen) · 编辑清洁计划（增删项目）") }
         for ((freq, title) in GROUPS) {
-            val inGroup = tasks.filter {
-                val f = it.attr("freq")
-                if (freq.isEmpty()) f !in GROUPS.map { g -> g.first }.filter { g -> g.isNotEmpty() } else f == freq
-            }
+            val inGroup = tasks.filter { groupOf(it.attr("freq")) == freq }
             if (inGroup.isEmpty()) continue
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            val allChecked = inGroup.all { d["c.${it.id}"] == "1" }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                OutlinedButton(onClick = {
+                    for (t in inGroup) d["c.${t.id}"] = if (allChecked) "" else "1"
+                }) { Text(if (allChecked) "Alle abwählen · 取消全选" else "Alle erledigt ✓ · 一键完成") }
+            }
             SectionCard {
                 for (t in inGroup) {
                     val doneLabel = Logic.cleaningDoneLabel(t.attr("freq"), Logic.lastDone(entries, t.id))

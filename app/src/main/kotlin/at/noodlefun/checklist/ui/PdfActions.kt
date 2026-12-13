@@ -19,6 +19,16 @@ fun sharePdf(context: Context, file: File) {
     context.startActivity(Intent.createChooser(intent, "PDF"))
 }
 
+fun sharePdfs(context: Context, files: List<File>) {
+    val uris = ArrayList(files.map { uriFor(context, it) })
+    val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "application/pdf"
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, "PDF"))
+}
+
 fun openPdf(context: Context, file: File) {
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uriFor(context, file), "application/pdf")

@@ -2,6 +2,7 @@ package at.noodlefun.checklist.data
 
 import java.time.LocalDate
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Locale
 
@@ -66,7 +67,7 @@ object Logic {
     }
 
     fun modeText(code: String): String = when (code) {
-        "tag" -> "Tagesverbrauch"
+        "tag" -> "Tagesverbrauch (nur Mitarbeiter + Gratisgetränke)"
         "eingang" -> "Wareneingang"
         "bestand" -> "Monatsendbestand"
         else -> code
@@ -83,6 +84,9 @@ object Logic {
         "offen" -> "Weitere Kontrolle erforderlich"
         else -> "–"
     }
+
+    /** ISO-Datum (yyyy-MM-dd) als dd.MM.yyyy; bei Fehler der Originaltext. */
+    fun isoDate(s: String): String = try { fmtDate(LocalDate.parse(s)) } catch (e: Exception) { s }
 
     fun nameOf(items: List<ManagedItem>, id: String): String = items.firstOrNull { it.id == id }?.name ?: id
 
@@ -139,6 +143,29 @@ object Logic {
                 }
                 v["note"]?.let { out.add("Weitere Feststellungen: $it") }
             }
+            Forms.NOTLICHT -> {
+                val lights = lists[ListKeys.LIGHTS].orEmpty()
+                val ids = (lights.map { it.id } + v.keys.filter { it.startsWith("s.") }.map { it.removePrefix("s.") })
+                    .distinct().filter { v.containsKey("s.$it") }
+                for (id in ids) {
+                    val name = v["n.$id"] ?: nameOf(lights, id)
+                    val bad = listOf("s", "a", "b").any { v["$it.$id"] == "nein" }
+                    out.add(
+                        "$name: Sicht ${yesNo(v["s.$id"].orEmpty())} · Anzeige ${yesNo(v["a.$id"].orEmpty())} · " +
+                            "Batteriebetrieb ${yesNo(v["b.$id"].orEmpty())}" + if (bad) "  ⚠ Mangel" else "",
+                    )
+                }
+                v["note"]?.let { out.add("Mangel / Maßnahme: $it") }
+            }
+            Forms.NOTLICHT_JAHR -> {
+                out.add("Prüfdatum: ${isoDate(v["datum"].orEmpty())}")
+                out.add("Prüfer / Firma: ${v["firma"].orEmpty()}")
+                out.add("Mindestleuchtdauer 1 h erreicht: ${yesNo(v["kapazitaet"].orEmpty())}")
+                out.add("Ergebnis: " + if (v["ergebnis"] == "maengel") "Mängel festgestellt" else "ohne Mängel")
+                v["mangel"]?.let { out.add("Mängel / Maßnahmen: $it") }
+                v["befundnr"]?.let { out.add("Prüfbefund-Nr.: $it") }
+                out.add("Nächste Prüfung bis: ${isoDate(v["faellig"].orEmpty())}")
+            }
             Forms.MASSNAHME -> {
                 val p = Forms.pest(v["point"].orEmpty())
                 out.add("Kontrollpunkt: ${p?.let { "${it.id} ${it.position} (${it.device}, ${it.target})" } ?: "–"}")
@@ -160,6 +187,8 @@ object Logic {
             Forms.WARE -> v.keys.any { it.endsWith(".note") }
             Forms.SCHAEDLINGE -> v.values.any { it == "auffaellig" }
             Forms.MASSNAHME -> true
+            Forms.NOTLICHT -> v.containsKey("note") || v.any { (k, x) -> x == "nein" && (k.startsWith("s.") || k.startsWith("a.") || k.startsWith("b.")) }
+            Forms.NOTLICHT_JAHR -> v["kapazitaet"] == "nein" || v["ergebnis"] == "maengel"
             else -> false
         }
     }
@@ -194,6 +223,21 @@ object Logic {
         }
     }
 
+    /** Faelligkeit der jaehrlichen Batterie-Kapazitaetspruefung (Pruefdatum + 1 Jahr). */
+    fun annualLightStatus(entries: List<Entry>, today: LocalDate = today()): Status {
+        val last = entries.filter { it.formId == Forms.NOTLICHT_JAHR }
+            .mapNotNull { e -> try { LocalDate.parse(e.values["datum"].orEmpty()) } catch (x: Exception) { null } }
+            .maxByOrNull { it.toEpochDay() }
+        if (last == null) return Status("Jahresprüfung (Batterie): noch nicht erfasst", false)
+        val due = last.plusYears(1)
+        val days = ChronoUnit.DAYS.between(today, due)
+        return when {
+            days < 0 -> Status("Jahresprüfung überfällig seit ${fmtDate(due)}", false)
+            days <= 30 -> Status("Jahresprüfung fällig bis ${fmtDate(due)}", false)
+            else -> Status("Jahresprüfung OK, nächste bis ${fmtDate(due)}", true)
+        }
+    }
+
     fun statusFor(formId: String, entries: List<Entry>, lists: Map<String, List<ManagedItem>>): Status {
         val today = today()
         val mine = entries.filter { it.formId == formId }
@@ -215,6 +259,13 @@ object Logic {
                     .map { it.removePrefix("c.") }.toSet()
                 val n = daily.count { it.id in doneToday }
                 Status("Tägliche Aufgaben heute: $n/${daily.size}", daily.isNotEmpty() && n == daily.size)
+            }
+            Forms.NOTLICHT -> {
+                val t = mine.filter { sameMonth(it.timeMillis.toLocalDate(), today) }
+                val monthText = if (t.isEmpty()) "Diesen Monat noch offen"
+                else "Diesen Monat erledigt ✓ (${fmtDate(t.last().timeMillis)})"
+                val annual = annualLightStatus(entries, today)
+                Status(monthText + "\n" + annual.text, t.isNotEmpty() && annual.ok)
             }
             Forms.SCHAEDLINGE -> {
                 val t = mine.filter { sameMonth(it.timeMillis.toLocalDate(), today) }

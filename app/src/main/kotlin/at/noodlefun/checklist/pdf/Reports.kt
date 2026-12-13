@@ -50,14 +50,18 @@ object Reports {
         return month + " – " + (form?.de ?: formId)
     }
 
-    fun create(context: Context, store: Store, formId: String, range: DateRange, outFile: File): File {
-        val def = Forms.def(formId)
+    /** Dateiname fuer ein gemeinsames PDF mehrerer Formulare. */
+    fun combinedFileName(tag: String): String {
+        val stamp = java.time.LocalDateTime.now(at.noodlefun.checklist.data.Tz.vienna)
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+        return "NoodleFun_Checklisten_${tag}_$stamp.pdf"
+    }
+
+    private fun fill(context: Context, b: PdfBuilder, store: Store, formId: String, range: DateRange) {
         val entries = store.entries.value
             .filter { it.formId == formId && it.timeMillis >= range.from && it.timeMillis < range.to }
             .sortedBy { it.timeMillis }
         val lists = store.lists.value
-        val b = PdfBuilder(context, def.de, def.zh, "Zeitraum: ${range.label}")
-
         when (formId) {
             Forms.KUEHL -> kuehl(b, store, entries, lists)
             Forms.WARE -> ware(b, store, entries)
@@ -65,8 +69,26 @@ object Reports {
             Forms.GETRAENKE -> getraenke(b, store, entries, lists)
             Forms.SCHAEDLINGE -> schaedlinge(context, b, store, entries)
             Forms.MASSNAHME -> massnahme(b, store, entries)
+            Forms.NOTLICHT -> notlicht(b, store, entries, lists)
+            Forms.NOTLICHT_JAHR -> notlichtJahr(b, store, entries)
         }
+    }
 
+    /** Ein PDF fuer ein Formular. */
+    fun create(context: Context, store: Store, formId: String, range: DateRange, outFile: File): File =
+        createMulti(context, store, listOf(formId), range, outFile)
+
+    /** Ein PDF mit mehreren Formularen; jedes beginnt auf einer neuen Seite mit eigenem Titel. */
+    fun createMulti(context: Context, store: Store, formIds: List<String>, range: DateRange, outFile: File): File {
+        val first = Forms.def(formIds.first())
+        val b = PdfBuilder(context, first.de, first.zh, "Zeitraum: ${range.label}")
+        formIds.forEachIndexed { i, id ->
+            if (i > 0) {
+                val def = Forms.def(id)
+                b.section(def.de, def.zh)
+            }
+            fill(context, b, store, id, range)
+        }
         outFile.parentFile?.mkdirs()
         b.finish(outFile)
         return outFile
@@ -229,7 +251,7 @@ object Reports {
         val cols = listOf(Col("Datum", 8f)) + drinks.map { Col(it.name, 6f) }
 
         // 1. Tagesverbrauch
-        b.heading("Tagesverbrauch (Eigenverbrauch + Gratisgetränke) · 每日消耗")
+        b.heading("Tagesverbrauch – nur Mitarbeiter und Gratisgetränke · 每日消耗（仅员工和赠饮）")
         val tag = entries.filter { it.values["mode"] == "tag" }
         if (tag.isEmpty()) {
             b.paragraph("Keine Einträge.")
@@ -349,5 +371,88 @@ object Reports {
             loadSig(store, e.id)?.let { b.image(it, 120f, 40f) }
             b.space(6f)
         }
+    }
+
+    // ---------- Sicherheitsbeleuchtung ----------
+
+    private fun notlicht(b: PdfBuilder, store: Store, entries: List<Entry>, lists: Map<String, List<ManagedItem>>) {
+        b.paragraph(
+            "Funktionsprüfung der Sicherheitsbeleuchtung (Ausgangsleuchten mit Einzelbatterie) durch eine unterwiesene Person, " +
+                "monatlich (Betriebsanlagen-Bescheid, Auflage 3). Mängel sind rot markiert.",
+        )
+        if (entries.isEmpty()) return empty(b)
+        val lights = lists[ListKeys.LIGHTS].orEmpty()
+        val ids = (lights.map { it.id } +
+            entries.flatMap { e -> e.values.keys.filter { it.startsWith("s.") }.map { it.removePrefix("s.") } })
+            .distinct()
+            .filter { id -> entries.any { it.values.containsKey("s.$id") } }
+
+        fun nameOf(id: String): String =
+            entries.lastOrNull { it.values.containsKey("n.$id") }?.values?.get("n.$id") ?: Logic.nameOf(lights, id)
+
+        val cols = listOf(Col("Datum / Uhrzeit\n日期 / 时间", 10f)) +
+            ids.map { Col(nameOf(it) + "\nSicht · Anzeige · Batterie", 14f) } +
+            listOf(Col("Mangel / Maßnahme\n缺陷 / 措施", 20f), Col("Name", 9f), Col("Unterschrift\n签名", 10f))
+
+        val rows = entries.map { e ->
+            val cells = ArrayList<Cell>()
+            cells.add(Cell(fmtDateTime(e.timeMillis)))
+            for (id in ids) {
+                val sv = e.values["s.$id"]
+                if (sv == null) {
+                    cells.add(Cell("–"))
+                } else {
+                    val s1 = e.values["s.$id"].orEmpty()
+                    val a1 = e.values["a.$id"].orEmpty()
+                    val b1 = e.values["b.$id"].orEmpty()
+                    val bad = s1 == "nein" || a1 == "nein" || b1 == "nein"
+                    fun t(x: String) = if (x == "ja") "OK" else if (x == "nein") "NEIN" else "–"
+                    cells.add(
+                        Cell(
+                            "Sicht: ${t(s1)}\nAnzeige: ${t(a1)}\nBatterie: ${t(b1)}",
+                            color = if (bad) BAD else Color.BLACK,
+                            bold = bad,
+                        ),
+                    )
+                }
+            }
+            cells.add(Cell(e.values["note"].orEmpty()))
+            cells.add(nameCell(e))
+            cells.add(Cell(bitmap = loadSig(store, e.id)))
+            cells
+        }
+        b.table(cols, rows)
+    }
+
+    private fun notlichtJahr(b: PdfBuilder, store: Store, entries: List<Entry>) {
+        b.paragraph(
+            "Jährliche Kapazitätskontrolle der Batterien der Sicherheitsbeleuchtung (Netzunterbrechung des Ladegerätes), " +
+                "Mindestleuchtdauer 1 Stunde (Betriebsanlagen-Bescheid, Auflagen 2 und 3). Prüfbefunde mindestens 2 Jahre in der Betriebsanlage aufbewahren.",
+        )
+        if (entries.isEmpty()) return empty(b)
+        val rows = entries.map { e ->
+            val v = e.values
+            val capBad = v["kapazitaet"] == "nein"
+            val defect = v["ergebnis"] == "maengel"
+            listOf(
+                Cell(Logic.isoDate(v["datum"].orEmpty())),
+                Cell(v["firma"].orEmpty()),
+                Cell(Logic.yesNo(v["kapazitaet"].orEmpty()), color = if (capBad) BAD else Color.BLACK, bold = capBad),
+                Cell(if (defect) "Mängel festgestellt" else "ohne Mängel", color = if (defect) BAD else Color.BLACK, bold = defect),
+                Cell(v["mangel"].orEmpty()),
+                Cell(v["befundnr"].orEmpty()),
+                Cell(Logic.isoDate(v["faellig"].orEmpty())),
+                nameCell(e),
+                Cell(bitmap = loadSig(store, e.id)),
+            )
+        }
+        b.table(
+            listOf(
+                Col("Prüfdatum\n检查日期", 9f), Col("Prüfer / Firma\n检查人/公司", 15f), Col("Leuchtdauer ≥ 1 h\n亮灯≥1小时", 10f),
+                Col("Ergebnis\n结果", 12f), Col("Mängel / Maßnahmen\n缺陷/措施", 20f), Col("Prüfbefund-Nr.", 10f),
+                Col("Nächste Prüfung bis", 10f), Col("Erfasst von", 8f), Col("Unterschrift", 10f),
+            ),
+            rows,
+        )
     }
 }

@@ -26,7 +26,7 @@ fun InfoScreen(vm: AppViewModel, state: UpdateUiState, onCheck: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
 
     FormScreen("Info · 信息", "", onBack = vm::back) {
-        Text("NOODLE FUN Checkliste")
+        Text("NF Checkliste")
         Text("Alser Straße 19/5, 1080 Wien")
         HorizontalDivider()
         Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")

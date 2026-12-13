@@ -1,5 +1,6 @@
 package at.noodlefun.checklist.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.time.LocalDate
 
 private val GreenOk = Color(0xFF2E7D32)
 
@@ -396,4 +398,13 @@ fun ZoomImageDialog(resId: Int, onDismiss: () -> Unit) {
             )
         }
     }
+}
+
+/** Datumsauswahl (System-Dialog). */
+fun pickDate(context: Context, current: LocalDate, onPick: (LocalDate) -> Unit) {
+    android.app.DatePickerDialog(
+        context,
+        { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) },
+        current.year, current.monthValue - 1, current.dayOfMonth,
+    ).show()
 }

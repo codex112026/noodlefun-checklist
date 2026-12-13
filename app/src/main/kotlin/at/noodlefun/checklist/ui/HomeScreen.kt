@@ -49,7 +49,7 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
     val lists by vm.lists.collectAsStateWithLifecycle()
     val showBanner = update.info != null && update.dismissed && !update.mandatory &&
         update.phase != Phase.Downloading
-    val homeForms = listOf(Forms.kuehl, Forms.ware, Forms.reinigung, Forms.getraenke, Forms.schaedlinge)
+    val homeForms = listOf(Forms.kuehl, Forms.ware, Forms.reinigung, Forms.getraenke, Forms.schaedlinge, Forms.notlicht)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -86,7 +86,11 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
         items(homeForms, key = { it.id }) { f ->
             val status = Logic.statusFor(f.id, entries, lists)
             val open: () -> Unit = {
-                if (f.id == Forms.SCHAEDLINGE) vm.go(Route.PestHub) else vm.go(Route.Form(f.id))
+                when (f.id) {
+                    Forms.SCHAEDLINGE -> vm.go(Route.PestHub)
+                    Forms.NOTLICHT -> vm.go(Route.LightHub)
+                    else -> vm.go(Route.Form(f.id))
+                }
             }
             FormCard(
                 def = f,
@@ -94,7 +98,11 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
                 statusOk = status.ok,
                 onOpen = open,
                 onHistory = {
-                    if (f.id == Forms.SCHAEDLINGE) vm.go(Route.PestHub) else vm.go(Route.History(f.id))
+                    when (f.id) {
+                        Forms.SCHAEDLINGE -> vm.go(Route.PestHub)
+                        Forms.NOTLICHT -> vm.go(Route.LightHub)
+                        else -> vm.go(Route.History(f.id))
+                    }
                 },
             )
         }

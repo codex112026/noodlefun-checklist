@@ -32,8 +32,8 @@ class Col(val header: String, val weight: Float)
 /** Einfacher PDF-Aufbau (A4 quer) mit NOODLE-FUN-Kopf, Tabellen mit Seitenumbruch und Fusszeile. */
 class PdfBuilder(
     private val context: Context,
-    private val titleDe: String,
-    private val titleZh: String,
+    private var titleDe: String,
+    private var titleZh: String,
     private val subtitle: String,
 ) {
     companion object {
@@ -119,6 +119,13 @@ class PdfBuilder(
         canvas.drawText("NOODLE FUN · Alser Straße 19/5, 1080 Wien", MARGIN, PAGE_H - 16f, f)
         val r = textPaint(7f, false, 0xFF666666.toInt()).apply { textAlign = Paint.Align.RIGHT }
         canvas.drawText("Seite $pageNo", MARGIN + CONTENT_W, PAGE_H - 16f, r)
+    }
+
+    /** Neuer Abschnitt (z. B. weiteres Formular im gemeinsamen PDF) mit eigenem Titel auf neuer Seite. */
+    fun section(de: String, zh: String) {
+        titleDe = de
+        titleZh = zh
+        newPage()
     }
 
     fun ensureSpace(h: Float) {
