@@ -10,7 +10,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "nf-checklist",
+      "database_name": "nf-checklist-files",
       "database_id": "__D1_DATABASE_ID__",
       "migrations_dir": "migrations"
     }
