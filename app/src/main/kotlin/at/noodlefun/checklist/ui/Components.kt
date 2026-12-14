@@ -408,3 +408,16 @@ fun pickDate(context: Context, current: LocalDate, onPick: (LocalDate) -> Unit) 
         current.year, current.monthValue - 1, current.dayOfMonth,
     ).show()
 }
+
+/** Uhrzeitauswahl (System-Dialog), Ergebnis als "HH:mm". */
+fun pickTime(context: Context, current: String, onPick: (String) -> Unit) {
+    val now = java.time.LocalTime.now(at.noodlefun.checklist.data.Tz.vienna)
+    val parts = current.split(":")
+    val h = parts.getOrNull(0)?.toIntOrNull() ?: now.hour
+    val m = parts.getOrNull(1)?.toIntOrNull() ?: now.minute
+    android.app.TimePickerDialog(
+        context,
+        { _, hh, mm -> onPick("%02d:%02d".format(hh, mm)) },
+        h, m, true,
+    ).show()
+}

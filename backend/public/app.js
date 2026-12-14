@@ -129,8 +129,15 @@ function describe(e) {
       if (v.note) out.push('Mangel / Maßnahme: ' + v.note);
       break;
     case 'notlicht_jahr':
-      out.push('Prüfdatum: ' + isoDate(v.datum), 'Prüfer / Firma: ' + (v.firma || ''), 'Leuchtdauer ≥ 1 h: ' + yn(v.kapazitaet), 'Ergebnis: ' + (v.ergebnis === 'maengel' ? 'Mängel festgestellt' : 'ohne Mängel'));
+      out.push('Prüfdatum: ' + isoDate(v.datum), 'Durchgeführt von: ' + (v.firma || 'Eigenprüfung (Betrieb)'));
+      if (v.von) out.push(`Stromkreis abgeschaltet von ${v.von} bis ${v.bis || ''} Uhr (${v.dauer || ''} Minuten)`);
+      if (v.geladen) out.push('Vorher ≥ 24 h am Netz geladen: ' + yn(v.geladen));
+      for (const id of Object.keys(v).filter((k) => k.startsWith('k.')).map((k) => k.slice(2))) {
+        out.push(`${v['n.' + id] || nameOf('lights', id)}: brennt am Ende ${yn(v['k.' + id])}`);
+      }
+      out.push('Mindestleuchtdauer 1 h erreicht: ' + yn(v.kapazitaet), 'Ergebnis: ' + (v.ergebnis === 'maengel' ? 'Mängel festgestellt' : 'ohne Mängel'));
       if (v.mangel) out.push('Mängel / Maßnahmen: ' + v.mangel);
+      if (v.bem) out.push('Bemerkung: ' + v.bem);
       if (v.befundnr) out.push('Prüfbefund-Nr.: ' + v.befundnr);
       out.push('Nächste Prüfung bis: ' + isoDate(v.faellig));
       break;

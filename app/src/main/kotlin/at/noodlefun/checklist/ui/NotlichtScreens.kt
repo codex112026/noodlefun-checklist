@@ -1,5 +1,7 @@
 package at.noodlefun.checklist.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.noodlefun.checklist.data.Forms
 import at.noodlefun.checklist.data.ListKeys
@@ -32,8 +35,9 @@ fun LightHubScreen(vm: AppViewModel) {
     FormScreen("Sicherheitsbeleuchtung", "出口标志灯（应急照明）", onBack = vm::back) {
         Text(
             "Laut Betriebsanlagen-Bescheid (Auflage 3): Funktion monatlich von einer unterwiesenen Person manuell prüfen; " +
-                "einmal jährlich Kapazitätskontrolle der Batterie. Prüfbefunde mindestens 2 Jahre in der Betriebsanlage aufbewahren.\n" +
-                "批文要求：每月由受培训人员手动检查功能；每年检查一次电池容量；检查记录在店内至少保存2年。",
+                "einmal jährlich Kapazitätskontrolle der Batterie (Eigenprüfung: Netz abschalten, mindestens 1 Stunde beobachten). " +
+                "Prüfbefunde mindestens 2 Jahre in der Betriebsanlage aufbewahren.\n" +
+                "批文要求：每月由受培训人员手动检查功能；每年检查一次电池容量（自检：断电后观察至少1小时）；记录在店内至少保存2年。",
             style = MaterialTheme.typography.bodySmall,
         )
         Text(
@@ -45,7 +49,7 @@ fun LightHubScreen(vm: AppViewModel) {
             Text("Monatliche Funktionsprüfung · 每月功能检查")
         }
         Button(onClick = { vm.go(Route.Form(Forms.NOTLICHT_JAHR)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Jährliche Kapazitätsprüfung erfassen · 记录年度电池容量检查")
+            Text("Jährliche Eigenprüfung (Strom aus, 1 h beobachten) · 年度自检（断电观察1小时）")
         }
         OutlinedButton(onClick = { vm.go(Route.History(Forms.NOTLICHT)) }, modifier = Modifier.fillMaxWidth()) {
             Text("Verlauf Monatsprüfungen · 每月检查记录")
@@ -144,6 +148,8 @@ fun NotlichtScreen(vm: AppViewModel) {
 @Composable
 fun NotlichtJahrScreen(vm: AppViewModel) {
     val context = LocalContext.current
+    val lists by vm.lists.collectAsStateWithLifecycle()
+    val lights = lists[ListKeys.LIGHTS].orEmpty().filter { it.active }
     val d = vm.draft(Forms.NOTLICHT_JAHR)
     var showSign by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -154,32 +160,73 @@ fun NotlichtJahrScreen(vm: AppViewModel) {
     } catch (e: Exception) {
         null
     }
-    val needNote = d["kapazitaet"] == "nein" || d["ergebnis"] == "maengel"
+    val minutes = Logic.durationMinutes(d["von"], d["bis"])
+    val failed = lights.any { d["k.${it.id}"] == "nein" }
+    val allAnswered = minutes != null && lights.isNotEmpty() && lights.all { d["k.${it.id}"].isNotBlank() }
+    val capOk = allAnswered && (minutes ?: 0) >= 60 && !failed
+    val needNote = allAnswered && !capOk
 
     FormScreen(def.de, def.zh, onBack = vm::back) {
         Text(
-            "Einmal jährlich, durchgeführt von einer befugten Person: Batterieanlage durch Unterbrechung der Netzversorgung des Ladegerätes einer Kapazitätskontrolle unterziehen. Mindestleuchtdauer: 1 Stunde. · " +
-                "每年一次，由有资质的人员切断充电器供电后检查电池容量；最短亮灯时间1小时。",
+            "Eigenprüfung einmal jährlich (Bescheid Auflage 3): Netzversorgung abschalten und beobachten, ob die Leuchten mindestens 1 Stunde weiterbrennen. · " +
+                "每年一次自检：断电后观察出口标志灯是否持续亮至少1小时。",
             style = MaterialTheme.typography.bodySmall,
         )
-        OutlinedButton(
-            onClick = { pickDate(context, date ?: LocalDate.now(Tz.vienna)) { d["datum"] = it.toString() } },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Prüfdatum · 检查日期: " + (date?.let { fmtDate(it) } ?: "bitte wählen · 请选择")) }
-        if (date != null) {
+        SectionCard {
+            Text("Ablauf · 步骤", fontWeight = FontWeight.SemiBold)
             Text(
-                "Nächste Prüfung bis · 下次检查截止: ${fmtDate(date.plusYears(1))}",
+                "1. Die Leuchten waren vorher mindestens 24 h am Netz (Batterien voll).\n" +
+                    "2. Nur den Stromkreis der Beleuchtung abschalten – keine Kühlgeräte! Am besten nach Betriebsschluss.\n" +
+                    "3. Beginn notieren und mindestens 60 Minuten beobachten.\n" +
+                    "4. Am Ende prüfen: brennt jede Leuchte noch?\n" +
+                    "5. Strom wieder einschalten (die Batterien laden wieder auf).\n" +
+                    "1. 测试前灯已通电至少24小时。 2. 只断照明回路，不要断冰箱！最好下班后做。 " +
+                    "3. 记下开始时间，观察至少60分钟。 4. 结束时检查每盏灯是否仍亮。 5. 恢复供电。",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        TextInput("Prüfer / Firma · 检查人/公司", d["firma"], { d["firma"] = it })
-        Text("Mindestleuchtdauer von 1 Stunde erreicht? · 亮灯时间达到1小时？")
-        ChoiceButtons(YES_NO, d["kapazitaet"], { d["kapazitaet"] = it }, bad = setOf("nein"))
-        Text("Ergebnis · 结果")
-        ChoiceButtons(
-            listOf("ok" to "Ohne Mängel\n无缺陷", "maengel" to "Mängel festgestellt\n发现缺陷"),
-            d["ergebnis"], { d["ergebnis"] = it }, bad = setOf("maengel"),
-        )
+        OutlinedButton(
+            onClick = { pickDate(context, date ?: LocalDate.now(Tz.vienna)) { d["datum"] = it.toString() } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Datum der Prüfung · 检查日期: " + (date?.let { fmtDate(it) } ?: "bitte wählen · 请选择")) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { pickTime(context, d["von"]) { d["von"] = it } },
+                modifier = Modifier.weight(1f),
+            ) { Text("Strom aus · 断电\n" + d["von"].ifEmpty { "–:–" }) }
+            OutlinedButton(
+                onClick = { pickTime(context, d["bis"]) { d["bis"] = it } },
+                modifier = Modifier.weight(1f),
+            ) { Text("Ende · 结束\n" + d["bis"].ifEmpty { "–:–" }) }
+        }
+        if (minutes != null) {
+            val ok = minutes >= 60
+            Text(
+                "Dauer · 时长: ${minutes / 60} h ${"%02d".format(minutes % 60)} min " + if (ok) "✓" else "(unter 60 min · 不足60分钟)",
+                color = if (ok) GreenOk else MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Text("Vorher mindestens 24 h am Netz geladen? · 测试前通电充电至少24小时？")
+        ChoiceButtons(YES_NO, d["geladen"], { d["geladen"] = it }, bad = setOf("nein"))
+        if (lights.isEmpty()) {
+            Text("Keine Leuchten angelegt (Einstellungen → Ausgangsleuchten). · 请先在设置中添加出口标志灯。")
+        }
+        for (li in lights) {
+            SectionCard {
+                Text(li.name, fontWeight = FontWeight.SemiBold)
+                Text("Brennt am Ende noch? · 结束时仍亮？")
+                ChoiceButtons(YES_NO, d["k.${li.id}"], { d["k.${li.id}"] = it }, bad = setOf("nein"))
+            }
+        }
+        if (allAnswered) {
+            Text(
+                if (capOk) "Ergebnis: Mindestleuchtdauer 1 h erreicht ✓ · 结果：达到1小时 ✓"
+                else "Ergebnis: Mindestleuchtdauer NICHT nachgewiesen · 结果：未达到1小时",
+                color = if (capOk) GreenOk else MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         if (needNote) {
             TextInput(
                 label = "Mängel / Maßnahmen (Pflicht) · 缺陷/措施（必填）",
@@ -189,17 +236,17 @@ fun NotlichtJahrScreen(vm: AppViewModel) {
                 error = d["mangel"].isBlank(),
             )
         }
-        TextInput("Prüfbefund-Nr. / Berichtsnummer (optional) · 报告编号（可选）", d["befundnr"], { d["befundnr"] = it })
-        Text(
-            "Den Prüfbefund (Papier oder PDF) mindestens 2 Jahre in der Betriebsanlage aufbewahren. · 检查报告请在店内至少保存2年。",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        TextInput("Bemerkung (optional) · 备注（可选）", d["bem"], { d["bem"] = it })
         SubmitSection(error) {
             error = when {
-                date == null -> "Bitte Prüfdatum wählen. · 请选择检查日期。"
-                date.isAfter(Logic.today()) -> "Das Prüfdatum liegt in der Zukunft. · 检查日期在未来。"
-                d["firma"].isBlank() -> "Bitte Prüfer / Firma eintragen. · 请填写检查人/公司。"
-                d["kapazitaet"].isBlank() || d["ergebnis"].isBlank() -> "Bitte alle Fragen beantworten. · 请回答全部问题。"
+                date == null -> "Bitte Datum wählen. · 请选择日期。"
+                date.isAfter(Logic.today()) -> "Das Datum liegt in der Zukunft. · 日期在未来。"
+                d["von"].isBlank() || d["bis"].isBlank() -> "Bitte Beginn und Ende eintragen. · 请填写开始和结束时间。"
+                d["geladen"].isBlank() -> "Bitte beantworten: vorher geladen? · 请回答：测试前是否已充电。"
+                lights.isEmpty() -> "Keine Leuchten vorhanden. · 没有灯。"
+                lights.any { d["k.${it.id}"].isBlank() } -> "Bitte für jede Leuchte antworten. · 请为每盏灯作答。"
+                (minutes ?: 0) < 60 && !failed ->
+                    "Bitte mindestens 60 Minuten beobachten – oder eine ausgefallene Leuchte mit „Nein“ markieren. · 请观察至少60分钟，或把熄灭的灯标为“否”。"
                 needNote && d["mangel"].isBlank() -> "Bei Mängeln ist eine Maßnahme Pflicht. · 有缺陷时必须填写措施。"
                 else -> null
             }
@@ -215,7 +262,11 @@ fun NotlichtJahrScreen(vm: AppViewModel) {
             onConfirm = { name, bmp ->
                 showSign = false
                 val values = LinkedHashMap(d.values())
+                values["kapazitaet"] = if (capOk) "ja" else "nein"
+                values["ergebnis"] = if (capOk) "ok" else "maengel"
+                values["dauer"] = (minutes ?: 0).toString()
                 values["faellig"] = date.plusYears(1).toString()
+                for (li in lights) values["n.${li.id}"] = li.name
                 vm.submit(Forms.NOTLICHT_JAHR, values, name, bmp)
                 vm.back()
             },

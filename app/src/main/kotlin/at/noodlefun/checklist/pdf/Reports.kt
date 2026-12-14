@@ -70,7 +70,7 @@ object Reports {
             Forms.SCHAEDLINGE -> schaedlinge(context, b, store, entries)
             Forms.MASSNAHME -> massnahme(b, store, entries)
             Forms.NOTLICHT -> notlicht(b, store, entries, lists)
-            Forms.NOTLICHT_JAHR -> notlichtJahr(b, store, entries)
+            Forms.NOTLICHT_JAHR -> notlichtJahr(b, store, entries, lists)
         }
     }
 
@@ -424,23 +424,32 @@ object Reports {
         b.table(cols, rows)
     }
 
-    private fun notlichtJahr(b: PdfBuilder, store: Store, entries: List<Entry>) {
+    private fun notlichtJahr(b: PdfBuilder, store: Store, entries: List<Entry>, lists: Map<String, List<ManagedItem>>) {
         b.paragraph(
-            "Jährliche Kapazitätskontrolle der Batterien der Sicherheitsbeleuchtung (Netzunterbrechung des Ladegerätes), " +
-                "Mindestleuchtdauer 1 Stunde (Betriebsanlagen-Bescheid, Auflagen 2 und 3). Prüfbefunde mindestens 2 Jahre in der Betriebsanlage aufbewahren.",
+            "Jährliche Kapazitätskontrolle der Batterien der Sicherheitsbeleuchtung (Netzversorgung abgeschaltet, Beobachtung mindestens 1 Stunde; " +
+                "Betriebsanlagen-Bescheid, Auflagen 2 und 3). Prüfbefunde mindestens 2 Jahre in der Betriebsanlage aufbewahren.",
         )
         if (entries.isEmpty()) return empty(b)
+        val lights = lists[ListKeys.LIGHTS].orEmpty()
         val rows = entries.map { e ->
             val v = e.values
             val capBad = v["kapazitaet"] == "nein"
             val defect = v["ergebnis"] == "maengel"
+            val lightLines = v.keys.filter { it.startsWith("k.") }.map { it.removePrefix("k.") }.joinToString("\n") { id ->
+                "${v["n.$id"] ?: Logic.nameOf(lights, id)}: ${Logic.yesNo(v["k.$id"].orEmpty())}"
+            }
+            val obs = if (v.containsKey("von")) "${v["von"]} – ${v["bis"].orEmpty()} Uhr\n(${v["dauer"].orEmpty()} min)" else "–"
             listOf(
                 Cell(Logic.isoDate(v["datum"].orEmpty())),
-                Cell(v["firma"].orEmpty()),
-                Cell(Logic.yesNo(v["kapazitaet"].orEmpty()), color = if (capBad) BAD else Color.BLACK, bold = capBad),
-                Cell(if (defect) "Mängel festgestellt" else "ohne Mängel", color = if (defect) BAD else Color.BLACK, bold = defect),
-                Cell(v["mangel"].orEmpty()),
-                Cell(v["befundnr"].orEmpty()),
+                Cell(v["firma"] ?: "Eigenprüfung (Betrieb)"),
+                Cell(obs),
+                Cell(lightLines.ifEmpty { "–" }),
+                Cell(
+                    (if (capBad) "1 h NICHT erreicht" else "1 h erreicht") + "\n" + (if (defect) "Mängel festgestellt" else "ohne Mängel"),
+                    color = if (capBad || defect) BAD else Color.BLACK,
+                    bold = capBad || defect,
+                ),
+                Cell(v["mangel"].orEmpty() + (v["bem"]?.let { (if (v.containsKey("mangel")) "\n" else "") + it } ?: "")),
                 Cell(Logic.isoDate(v["faellig"].orEmpty())),
                 nameCell(e),
                 Cell(bitmap = loadSig(store, e.id)),
@@ -448,9 +457,9 @@ object Reports {
         }
         b.table(
             listOf(
-                Col("Prüfdatum\n检查日期", 9f), Col("Prüfer / Firma\n检查人/公司", 15f), Col("Leuchtdauer ≥ 1 h\n亮灯≥1小时", 10f),
-                Col("Ergebnis\n结果", 12f), Col("Mängel / Maßnahmen\n缺陷/措施", 20f), Col("Prüfbefund-Nr.", 10f),
-                Col("Nächste Prüfung bis", 10f), Col("Erfasst von", 8f), Col("Unterschrift", 10f),
+                Col("Prüfdatum\n检查日期", 9f), Col("Durchgeführt von\n执行人", 12f), Col("Strom aus von – bis\n断电时段", 11f),
+                Col("Leuchten: brennen am Ende\n结束时仍亮", 16f), Col("Ergebnis\n结果", 12f), Col("Mängel / Bemerkung\n缺陷/备注", 16f),
+                Col("Nächste Prüfung bis", 9f), Col("Erfasst von", 8f), Col("Unterschrift", 10f),
             ),
             rows,
         )

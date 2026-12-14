@@ -85,6 +85,22 @@ object Logic {
         else -> "–"
     }
 
+    /** Minuten zwischen zwei Uhrzeiten "HH:mm" (ueber Mitternacht moeglich) oder null. */
+    fun durationMinutes(von: String, bis: String): Int? {
+        fun parse(t: String): Int? {
+            val p = t.split(":")
+            if (p.size != 2) return null
+            val h = p[0].toIntOrNull() ?: return null
+            val m = p[1].toIntOrNull() ?: return null
+            return h * 60 + m
+        }
+        val a = parse(von) ?: return null
+        val b = parse(bis) ?: return null
+        var d = b - a
+        if (d < 0) d += 24 * 60
+        return d
+    }
+
     /** ISO-Datum (yyyy-MM-dd) als dd.MM.yyyy; bei Fehler der Originaltext. */
     fun isoDate(s: String): String = try { fmtDate(LocalDate.parse(s)) } catch (e: Exception) { s }
 
@@ -158,11 +174,21 @@ object Logic {
                 v["note"]?.let { out.add("Mangel / Maßnahme: $it") }
             }
             Forms.NOTLICHT_JAHR -> {
+                val lights = lists[ListKeys.LIGHTS].orEmpty()
                 out.add("Prüfdatum: ${isoDate(v["datum"].orEmpty())}")
-                out.add("Prüfer / Firma: ${v["firma"].orEmpty()}")
+                out.add("Durchgeführt von: " + (v["firma"] ?: "Eigenprüfung (Betrieb)"))
+                if (v.containsKey("von")) {
+                    out.add("Stromkreis abgeschaltet von ${v["von"]} bis ${v["bis"].orEmpty()} Uhr (${v["dauer"].orEmpty()} Minuten)")
+                }
+                v["geladen"]?.let { out.add("Vorher ≥ 24 h am Netz geladen: ${yesNo(it)}") }
+                val ids = v.keys.filter { it.startsWith("k.") }.map { it.removePrefix("k.") }
+                for (id in ids) {
+                    out.add("${v["n.$id"] ?: nameOf(lights, id)}: brennt am Ende ${yesNo(v["k.$id"].orEmpty())}")
+                }
                 out.add("Mindestleuchtdauer 1 h erreicht: ${yesNo(v["kapazitaet"].orEmpty())}")
                 out.add("Ergebnis: " + if (v["ergebnis"] == "maengel") "Mängel festgestellt" else "ohne Mängel")
                 v["mangel"]?.let { out.add("Mängel / Maßnahmen: $it") }
+                v["bem"]?.let { out.add("Bemerkung: $it") }
                 v["befundnr"]?.let { out.add("Prüfbefund-Nr.: $it") }
                 out.add("Nächste Prüfung bis: ${isoDate(v["faellig"].orEmpty())}")
             }
