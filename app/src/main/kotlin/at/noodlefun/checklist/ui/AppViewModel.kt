@@ -16,6 +16,10 @@ import at.noodlefun.checklist.data.DateRange
 import at.noodlefun.checklist.data.Store
 import at.noodlefun.checklist.pdf.Archive
 import at.noodlefun.checklist.pdf.Reports
+import at.noodlefun.checklist.sync.SyncManager
+import at.noodlefun.checklist.data.fmtDateTime
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +39,7 @@ sealed interface Route {
     data class ListEdit(val key: String) : Route
     data object Info : Route
     data object Archive : Route
+    data object Sync : Route
 }
 
 /** Entwurf eines Formulars: bleibt erhalten, bis gespeichert wird. Leere Werte werden entfernt. */
@@ -68,6 +73,85 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val store = Store(application)
     val entries: StateFlow<List<Entry>> get() = store.entries
     val lists: StateFlow<Map<String, List<ManagedItem>>> get() = store.lists
+
+    // ---------- Synchronisierung (Backend) ----------
+
+    private val syncManager = SyncManager(application, store)
+    var paired: Boolean by mutableStateOf(store.syncConfigured)
+        private set
+    var syncBusy by mutableStateOf(false)
+        private set
+    var syncStatus by mutableStateOf(if (store.syncConfigured) "" else "Nicht gekoppelt · 尚未配对")
+        private set
+    private var syncJob: Job? = null
+    private var lastSyncAttempt = 0L
+
+    init {
+        store.onChange = { syncSoon() }
+    }
+
+    /** Kurz nach einer Aenderung automatisch abgleichen. */
+    fun syncSoon() {
+        if (!store.syncConfigured) return
+        syncJob?.cancel()
+        syncJob = viewModelScope.launch {
+            delay(3000)
+            runSync()
+        }
+    }
+
+    /** Beim Oeffnen der App, hoechstens alle 5 Minuten. */
+    fun syncIfDue() {
+        if (!store.syncConfigured) return
+        if (System.currentTimeMillis() - lastSyncAttempt < 5 * 60_000L) return
+        viewModelScope.launch { runSync() }
+    }
+
+    fun syncNowManual() {
+        viewModelScope.launch { runSync() }
+    }
+
+    private suspend fun runSync() {
+        if (syncBusy || !store.syncConfigured) return
+        syncBusy = true
+        lastSyncAttempt = System.currentTimeMillis()
+        try {
+            val r = syncManager.syncNow()
+            syncStatus = "Synchronisiert ✓ ${fmtDateTime(System.currentTimeMillis())} · ↑${r.pushedEntries} ↓${r.pulledEntries}"
+            archiveTick++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("Checkliste", "Sync-Fehler", e)
+            syncStatus = "Fehler: " + (e.message ?: e.javaClass.simpleName)
+        } finally {
+            syncBusy = false
+        }
+    }
+
+    fun pairDevice(serverUrl: String, code: String, deviceName: String) {
+        viewModelScope.launch {
+            syncBusy = true
+            try {
+                syncManager.pair(serverUrl, code, deviceName)
+                paired = true
+                syncStatus = "Gekoppelt ✓ · 配对成功"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                syncStatus = "Fehler: " + (e.message ?: e.javaClass.simpleName)
+            } finally {
+                syncBusy = false
+            }
+            if (paired) runSync()
+        }
+    }
+
+    fun unpair() {
+        store.resetSync()
+        paired = false
+        syncStatus = "Nicht gekoppelt · 尚未配对"
+    }
 
     // ---------- Navigation ----------
 

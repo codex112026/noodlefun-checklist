@@ -1,0 +1,57 @@
+name: Deploy Backend
+
+# Bei jeder Aenderung im Ordner backend/ wird das Backend (Cloudflare Worker) neu veroeffentlicht.
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pruefen, ob Konfiguration vorhanden ist
+        env:
+          D1: ${{ vars.D1_DATABASE_ID }}
+          ADMIN: ${{ secrets.ADMIN_PASSWORD }}
+          SESSION: ${{ secrets.SESSION_SECRET }}
+        run: |
+          [ -n "$D1" ] || { echo "::error::GitHub-Variable D1_DATABASE_ID fehlt (siehe backend/README.md)"; exit 1; }
+          [ -n "$ADMIN" ] || { echo "::error::Secret ADMIN_PASSWORD fehlt"; exit 1; }
+          [ -n "$SESSION" ] || { echo "::error::Secret SESSION_SECRET fehlt"; exit 1; }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Tests
+        working-directory: backend
+        run: node --no-warnings test/run.mjs
+
+      - name: Datenbank-ID eintragen
+        run: sed -i "s/__D1_DATABASE_ID__/${{ vars.D1_DATABASE_ID }}/" backend/wrangler.jsonc
+
+      - name: Datenbank-Migrationen anwenden
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend
+          command: d1 migrations apply nf-checklist --remote
+
+      - name: Backend veroeffentlichen
+        uses: cloudflare/wrangler-action@v3
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend
+          secrets: |
+            ADMIN_PASSWORD
+            SESSION_SECRET
+          command: deploy

@@ -36,7 +36,7 @@ fun InfoScreen(vm: AppViewModel, state: UpdateUiState, onCheck: () -> Unit) {
         HorizontalDivider()
         Text("Gespeicherte Einträge: ${entries.size} · 已保存记录：${entries.size}")
         Text(
-            "Die Daten liegen nur auf diesem Gerät. Bitte regelmäßig als PDF exportieren. · 数据只保存在本机，请定期导出PDF留存。",
+            "Die Daten liegen auf diesem Gerät; ist es mit dem Backend gekoppelt (Einstellungen → Synchronisierung), werden sie dort ebenfalls gesichert – und beim Löschen auch dort gelöscht. · 数据保存在本机；若已连接网页后台，则同时同步备份到后台，删除时后台也会删除。",
             style = MaterialTheme.typography.bodySmall,
         )
         Button(

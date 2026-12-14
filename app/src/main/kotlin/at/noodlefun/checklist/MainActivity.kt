@@ -29,5 +29,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         updateViewModel.onResume()
         appViewModel.checkArchive()
+        appViewModel.syncIfDue()
     }
 }

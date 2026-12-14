@@ -54,6 +54,7 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
                 is Route.History -> HistoryScreen(vm, r.formId)
                 Route.Export -> ExportScreen(vm)
                 Route.Archive -> ArchiveScreen(vm)
+                Route.Sync -> SyncScreen(vm)
                 Route.Settings -> SettingsScreen(vm)
                 is Route.ListEdit -> ListEditScreen(vm, r.key)
                 Route.Info -> InfoScreen(vm, update, onCheck = updateVm::manualCheck)
