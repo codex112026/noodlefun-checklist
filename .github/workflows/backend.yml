@@ -1,3 +1,4 @@
+
 name: Deploy Backend
 
 # Bei jeder Aenderung im Ordner backend/ wird das Backend (Cloudflare Worker) neu veroeffentlicht.
@@ -10,39 +11,66 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
+    steps:
+      # 1. Repository auschecken
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      # 2. Konfiguration und Secrets pruefen
       - name: Pruefen, ob Konfiguration vorhanden ist
         env:
           D1: ${{ vars.D1_DATABASE_ID }}
           ADMIN: ${{ secrets.ADMIN_PASSWORD }}
           SESSION: ${{ secrets.SESSION_SECRET }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          [ -n "$D1" ] || { echo "::error::GitHub-Variable D1_DATABASE_ID fehlt (siehe backend/README.md)"; exit 1; }
+          [ -n "$D1" ] || { echo "::error::GitHub-Variable D1_DATABASE_ID fehlt"; exit 1; }
           [ -n "$ADMIN" ] || { echo "::error::Secret ADMIN_PASSWORD fehlt"; exit 1; }
           [ -n "$SESSION" ] || { echo "::error::Secret SESSION_SECRET fehlt"; exit 1; }
+          [ -n "$CF_ACCOUNT" ] || { echo "::error::Secret CLOUDFLARE_ACCOUNT_ID fehlt"; exit 1; }
+          [ -n "$CF_TOKEN" ] || { echo "::error::Secret CLOUDFLARE_API_TOKEN fehlt"; exit 1; }
 
-      - uses: actions/setup-node@v4
+          echo "Alle erforderlichen Konfigurationen sind vorhanden."
+          echo "D1 Database ID: $D1"
+
+      # 3. Node.js einrichten
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
 
+      # 4. Backend-Tests
       - name: Tests
         working-directory: backend
         run: node --no-warnings test/run.mjs
 
+      # 5. D1 Database ID in Wrangler-Konfiguration eintragen
       - name: Datenbank-ID eintragen
-        run: sed -i "s/__D1_DATABASE_ID__/${{ vars.D1_DATABASE_ID }}/" backend/wrangler.jsonc
+        env:
+          D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+        run: |
+          sed -i "s/__D1_DATABASE_ID__/${D1_DATABASE_ID}/g" backend/wrangler.jsonc
 
+          if grep -q "__D1_DATABASE_ID__" backend/wrangler.jsonc; then
+            echo "::error::D1 Database ID wurde nicht ersetzt."
+            exit 1
+          fi
+
+          echo "D1 Database ID wurde erfolgreich eingetragen."
+
+      # 6. D1 Migrationen anwenden
       - name: Datenbank-Migrationen anwenden
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: backend
+          wranglerVersion: "4"
           command: d1 migrations apply nf-checklist-files --remote
 
-
+      # 7. Cloudflare Worker deployen
       - name: Backend veroeffentlichen
         uses: cloudflare/wrangler-action@v3
         env:
@@ -52,6 +80,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: backend
+          wranglerVersion: "4"
           secrets: |
             ADMIN_PASSWORD
             SESSION_SECRET
