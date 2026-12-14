@@ -40,7 +40,8 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: backend
-          command: d1 migrations apply nf-checklist --remote
+          command: d1 migrations apply nf-checklist-files --remote
+
 
       - name: Backend veroeffentlichen
         uses: cloudflare/wrangler-action@v3
