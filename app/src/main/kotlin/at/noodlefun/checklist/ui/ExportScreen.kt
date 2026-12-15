@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import at.noodlefun.checklist.data.Forms
+import at.noodlefun.checklist.data.Modules
 import at.noodlefun.checklist.data.Period
 import at.noodlefun.checklist.data.Periods
 import at.noodlefun.checklist.data.Tz
@@ -29,9 +30,11 @@ import at.noodlefun.checklist.data.fmtDate
 import java.time.LocalDate
 
 @Composable
-fun ExportScreen(vm: AppViewModel) {
+fun ExportScreen(vm: AppViewModel, moduleId: String? = null) {
     val context = LocalContext.current
-    var selected by remember { mutableStateOf(setOf(Forms.KUEHL)) }
+    val module = moduleId?.let { Modules.get(it) }
+    val formDefs = module?.formIds?.map { Forms.def(it) } ?: Forms.all
+    var selected by remember { mutableStateOf(module?.formIds?.toSet() ?: setOf(Forms.KUEHL)) }
     var combined by remember { mutableStateOf("one") }
     var period by remember { mutableStateOf(Period.THIS_MONTH) }
     var from by remember { mutableStateOf(LocalDate.now(Tz.vienna).withDayOfMonth(1)) }
@@ -46,13 +49,18 @@ fun ExportScreen(vm: AppViewModel) {
         if (files.size == 1) openOrShare(context, files.first())
     }
 
-    FormScreen("PDF-Export", "导出PDF（供检查使用）", onBack = vm::back, scrollState = scroll) {
+    FormScreen(
+        title = if (module != null) "Drucken / PDF · ${module.de}" else "PDF-Export",
+        zh = if (module != null) "打印 / PDF · ${module.zh}" else "导出PDF（供检查使用）",
+        onBack = vm::back,
+        scrollState = scroll,
+    ) {
         Text("Tabellen auswählen · 选择表格", fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { selected = Forms.all.map { it.id }.toSet(); vm.clearPdf() }) { Text("Alle · 全选") }
+            OutlinedButton(onClick = { selected = formDefs.map { it.id }.toSet(); vm.clearPdf() }) { Text("Alle · 全选") }
             OutlinedButton(onClick = { selected = emptySet(); vm.clearPdf() }) { Text("Keine · 全不选") }
         }
-        for (f in Forms.all) {
+        for (f in formDefs) {
             CheckRow(
                 checked = f.id in selected,
                 onChange = {
@@ -103,7 +111,7 @@ fun ExportScreen(vm: AppViewModel) {
                     Toast.makeText(context, "„Von“ liegt nach „Bis“. · 开始日期晚于结束日期。", Toast.LENGTH_LONG).show()
                 } else {
                     val range = if (period == Period.CUSTOM) Periods.custom(from, to) else Periods.resolve(period)
-                    val ids = Forms.all.map { it.id }.filter { it in selected }
+                    val ids = formDefs.map { it.id }.filter { it in selected }
                     vm.createPdfs(ids, range, combined == "one")
                 }
             },
@@ -133,7 +141,7 @@ fun ExportScreen(vm: AppViewModel) {
                 }
             }
         }
-        OutlinedButton(onClick = { vm.go(Route.Archive) }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { vm.go(Route.Archive(moduleId)) }, modifier = Modifier.fillMaxWidth()) {
             Text("Alle PDFs ansehen / löschen · 查看/删除全部PDF")
         }
     }

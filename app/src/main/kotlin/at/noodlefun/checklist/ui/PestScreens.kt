@@ -24,31 +24,6 @@ import at.noodlefun.checklist.data.Logic
 private val BEFUND = listOf("ok" to "In Ordnung\n正常", "auffaellig" to "Auffällig\n异常")
 
 @Composable
-fun PestHubScreen(vm: AppViewModel) {
-    FormScreen("Schädlingsmonitoring", "虫害监测", onBack = vm::back) {
-        Text(
-            "Kontrolle monatlich. Bei Auffälligkeit zusätzlich das Maßnahmenblatt ausfüllen. · 每月检查一次；发现异常时另填措施表。",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Button(onClick = { vm.go(Route.Form(Forms.SCHAEDLINGE)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Kontrollblatt ausfüllen · 填写检查表")
-        }
-        Button(onClick = { vm.go(Route.Form(Forms.MASSNAHME)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Maßnahmenblatt ausfüllen · 填写措施表")
-        }
-        OutlinedButton(onClick = { vm.go(Route.PestInfo) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Anweisung & Plan ansehen · 须知与平面图")
-        }
-        OutlinedButton(onClick = { vm.go(Route.History(Forms.SCHAEDLINGE)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Verlauf Kontrollblätter · 检查记录")
-        }
-        OutlinedButton(onClick = { vm.go(Route.History(Forms.MASSNAHME)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Verlauf Maßnahmenblätter · 措施记录")
-        }
-    }
-}
-
-@Composable
 fun KontrollblattScreen(vm: AppViewModel) {
     val d = vm.draft(Forms.SCHAEDLINGE)
     var showSign by remember { mutableStateOf(false) }

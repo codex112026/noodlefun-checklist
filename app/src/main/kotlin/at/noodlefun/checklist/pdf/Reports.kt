@@ -25,6 +25,8 @@ object Reports {
     private val BAD = 0xFFC00000.toInt()
     private val HF = PdfBuilder.HEADER_FILL
 
+    fun formSlug(formId: String): String = slug(Forms.def(formId).de)
+
     /** Dateiname ohne Pfad, z. B. NoodleFun_Kuehltemperaturkontrolle_2026-12.pdf */
     fun fileName(formId: String, tag: String): String =
         "NoodleFun_${slug(Forms.def(formId).de)}_$tag.pdf"

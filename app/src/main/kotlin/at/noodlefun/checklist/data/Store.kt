@@ -163,6 +163,11 @@ class Store(context: Context) {
         get() = prefs.getStringSet("archiveUploaded", emptySet()) ?: emptySet()
         set(v) { prefs.edit().putStringSet("archiveUploaded", HashSet(v)).apply() }
 
+    /** Auf der Startseite ausgeblendete Kacheln (Modul-IDs). */
+    var hiddenModules: Set<String>
+        get() = prefs.getStringSet("hiddenModules", emptySet()) ?: emptySet()
+        set(v) { prefs.edit().putStringSet("hiddenModules", HashSet(v)).apply() }
+
     val syncConfigured: Boolean get() = syncUrl.isNotBlank() && syncToken.isNotBlank()
 
     fun resetSync() {

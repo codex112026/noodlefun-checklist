@@ -28,39 +28,6 @@ import java.time.LocalDate
 private val GreenOk = Color(0xFF2E7D32)
 
 @Composable
-fun LightHubScreen(vm: AppViewModel) {
-    val entries by vm.entries.collectAsStateWithLifecycle()
-    val annual = Logic.annualLightStatus(entries)
-
-    FormScreen("Sicherheitsbeleuchtung", "出口标志灯（应急照明）", onBack = vm::back) {
-        Text(
-            "Laut Betriebsanlagen-Bescheid (Auflage 3): Funktion monatlich von einer unterwiesenen Person manuell prüfen; " +
-                "einmal jährlich Kapazitätskontrolle der Batterie (Eigenprüfung: Netz abschalten, mindestens 1 Stunde beobachten). " +
-                "Prüfbefunde mindestens 2 Jahre in der Betriebsanlage aufbewahren.\n" +
-                "批文要求：每月由受培训人员手动检查功能；每年检查一次电池容量（自检：断电后观察至少1小时）；记录在店内至少保存2年。",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            annual.text,
-            color = if (annual.ok) GreenOk else MaterialTheme.colorScheme.error,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Button(onClick = { vm.go(Route.Form(Forms.NOTLICHT)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Monatliche Funktionsprüfung · 每月功能检查")
-        }
-        Button(onClick = { vm.go(Route.Form(Forms.NOTLICHT_JAHR)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Jährliche Eigenprüfung (Strom aus, 1 h beobachten) · 年度自检（断电观察1小时）")
-        }
-        OutlinedButton(onClick = { vm.go(Route.History(Forms.NOTLICHT)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Verlauf Monatsprüfungen · 每月检查记录")
-        }
-        OutlinedButton(onClick = { vm.go(Route.History(Forms.NOTLICHT_JAHR)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Verlauf Jahresprüfungen · 年度检查记录")
-        }
-    }
-}
-
-@Composable
 fun NotlichtScreen(vm: AppViewModel) {
     val lists by vm.lists.collectAsStateWithLifecycle()
     val lights = lists[ListKeys.LIGHTS].orEmpty().filter { it.active }

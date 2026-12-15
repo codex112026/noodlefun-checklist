@@ -17,20 +17,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import at.noodlefun.checklist.data.Modules
 import at.noodlefun.checklist.data.fmtDateTime
 import at.noodlefun.checklist.pdf.Archive
 import at.noodlefun.checklist.pdf.Reports
 import java.io.File
 
 @Composable
-fun ArchiveScreen(vm: AppViewModel) {
+fun ArchiveScreen(vm: AppViewModel, moduleId: String? = null) {
     val context = LocalContext.current
     val tick = vm.archiveTick
-    val auto = remember(tick) { Archive.listAuto(context) }
-    val manual = remember(tick) { Archive.listManual(context) }
+    val module = moduleId?.let { Modules.get(it) }
+    val auto = remember(tick, moduleId) {
+        Archive.listAuto(context).filter { f ->
+            module == null || f.nameWithoutExtension.substringAfter('_', "") in module.formIds
+        }
+    }
+    val manual = remember(tick, moduleId) {
+        Archive.listManual(context).filter { f ->
+            module == null || module.formIds.any { f.name.startsWith("NoodleFun_${Reports.formSlug(it)}_") }
+        }
+    }
     var toDelete by remember { mutableStateOf<File?>(null) }
 
-    FormScreen("PDF-Archiv", "PDF归档", onBack = vm::back) {
+    FormScreen(
+        title = if (module != null) "Archiv · ${module.de}" else "PDF-Archiv",
+        zh = if (module != null) "归档 · ${module.zh}" else "PDF归档",
+        onBack = vm::back,
+    ) {
         Text("Monatsberichte (automatisch) · 月度报告（自动生成）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             "Werden nach Monatsende automatisch erstellt (beim nächsten Öffnen der App). Am Handy können sie nicht gelöscht werden. · 每月结束后自动生成（下次打开app时），在手机上不能删除。",

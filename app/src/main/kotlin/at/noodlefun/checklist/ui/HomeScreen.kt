@@ -7,14 +7,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,12 +35,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.noodlefun.checklist.R
-import at.noodlefun.checklist.data.FormDef
-import at.noodlefun.checklist.data.Forms
+import at.noodlefun.checklist.data.FormModule
 import at.noodlefun.checklist.data.Logic
+import at.noodlefun.checklist.data.Modules
 import at.noodlefun.checklist.update.Phase
 import at.noodlefun.checklist.update.UpdateUiState
 
@@ -49,14 +53,16 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
     val lists by vm.lists.collectAsStateWithLifecycle()
     val showBanner = update.info != null && update.dismissed && !update.mandatory &&
         update.phase != Phase.Downloading
-    val homeForms = listOf(Forms.kuehl, Forms.ware, Forms.reinigung, Forms.getraenke, Forms.schaedlinge, Forms.notlicht)
+    val visible = Modules.all.filter { it.id !in vm.hiddenModules }
 
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     modifier = Modifier
@@ -81,37 +87,28 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
             }
         }
         if (showBanner) {
-            item { UpdateBanner(versionName = update.info?.versionName.orEmpty(), onClick = onShowUpdate) }
-        }
-        items(homeForms, key = { it.id }) { f ->
-            val status = Logic.statusFor(f.id, entries, lists)
-            val open: () -> Unit = {
-                when (f.id) {
-                    Forms.SCHAEDLINGE -> vm.go(Route.PestHub)
-                    Forms.NOTLICHT -> vm.go(Route.LightHub)
-                    else -> vm.go(Route.Form(f.id))
-                }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                UpdateBanner(versionName = update.info?.versionName.orEmpty(), onClick = onShowUpdate)
             }
-            FormCard(
-                def = f,
-                statusText = status.text,
-                statusOk = status.ok,
-                onOpen = open,
-                onHistory = {
-                    when (f.id) {
-                        Forms.SCHAEDLINGE -> vm.go(Route.PestHub)
-                        Forms.NOTLICHT -> vm.go(Route.LightHub)
-                        else -> vm.go(Route.History(f.id))
-                    }
-                },
-            )
         }
-        item {
+        items(visible, key = { it.id }) { m ->
+            val status = Logic.statusFor(m.forms.first().formId, entries, lists)
+            ModuleCard(m, status.text, status.ok) { vm.go(Route.Module(m.id)) }
+        }
+        if (visible.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    "Alle Tabellen sind ausgeblendet. Einblenden unter Einstellungen → Tabellen ein-/ausblenden. · 所有表格都已隐藏，可在 设置 → 显示/隐藏表格 中恢复。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.go(Route.Export) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { vm.go(Route.Export()) }, modifier = Modifier.fillMaxWidth()) {
                     Text("PDF-Export für Behörden · 导出PDF（检查用）")
                 }
-                OutlinedButton(onClick = { vm.go(Route.Archive) }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { vm.go(Route.Archive()) }, modifier = Modifier.fillMaxWidth()) {
                     Text("PDF-Archiv · PDF归档")
                 }
                 OutlinedButton(onClick = { vm.go(Route.Settings) }, modifier = Modifier.fillMaxWidth()) {
@@ -124,31 +121,34 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
 }
 
 @Composable
-private fun FormCard(
-    def: FormDef,
-    statusText: String,
-    statusOk: Boolean,
-    onOpen: () -> Unit,
-    onHistory: () -> Unit,
-) {
+private fun ModuleCard(module: FormModule, statusText: String, statusOk: Boolean, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+        modifier = Modifier.fillMaxWidth().height(176.dp).clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(def.de, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(def.zh, style = MaterialTheme.typography.bodyMedium)
-            Text(def.frequencyDe, style = MaterialTheme.typography.bodySmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ModuleIcon(module.icon, Modifier.size(44.dp))
+            Column {
                 Text(
-                    statusText,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (statusOk) GreenOk else MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.SemiBold,
+                    module.de,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                TextButton(onClick = onHistory) { Text("Verlauf · 记录") }
+                Text(module.zh, style = MaterialTheme.typography.bodySmall)
             }
+            Text(
+                statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (statusOk) GreenOk else MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

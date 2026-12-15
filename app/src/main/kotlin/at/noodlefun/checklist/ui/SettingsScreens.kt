@@ -90,6 +90,9 @@ fun SettingsScreen(vm: AppViewModel) {
             "Listen verwalten. Deaktivierte Einträge bleiben im Verlauf erhalten. · 管理列表；停用的项目仍保留在历史记录中。",
             style = MaterialTheme.typography.bodySmall,
         )
+        Button(onClick = { vm.go(Route.ModuleVisibility) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Tabellen ein-/ausblenden · 显示/隐藏表格")
+        }
         Button(onClick = { vm.go(Route.ListEdit(ListKeys.DEVICES)) }, modifier = Modifier.fillMaxWidth()) {
             Text("Geräte & Sollwerte · 设备与标准温度")
         }

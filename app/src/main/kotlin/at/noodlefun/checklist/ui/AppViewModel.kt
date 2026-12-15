@@ -30,15 +30,16 @@ import java.io.File
 sealed interface Route {
     data object Home : Route
     data class Form(val id: String) : Route
-    data object PestHub : Route
     data object PestInfo : Route
-    data object LightHub : Route
     data class History(val formId: String) : Route
-    data object Export : Route
+    data class Export(val moduleId: String? = null) : Route
+    data class Module(val id: String) : Route
+    data class ModuleSettings(val id: String) : Route
+    data object ModuleVisibility : Route
     data object Settings : Route
     data class ListEdit(val key: String) : Route
     data object Info : Route
-    data object Archive : Route
+    data class Archive(val moduleId: String? = null) : Route
     data object Sync : Route
 }
 
@@ -151,6 +152,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         store.resetSync()
         paired = false
         syncStatus = "Nicht gekoppelt · 尚未配对"
+    }
+
+    // ---------- Ausgeblendete Kacheln ----------
+
+    var hiddenModules: Set<String> by mutableStateOf(store.hiddenModules)
+        private set
+
+    fun setModuleVisible(id: String, visible: Boolean) {
+        hiddenModules = if (visible) hiddenModules - id else hiddenModules + id
+        store.hiddenModules = hiddenModules
     }
 
     // ---------- Navigation ----------
