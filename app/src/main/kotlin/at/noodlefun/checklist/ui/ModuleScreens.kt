@@ -29,61 +29,62 @@ fun ModuleHubScreen(vm: AppViewModel, moduleId: String) {
     val lists by vm.lists.collectAsStateWithLifecycle()
     val status = Logic.statusFor(module.forms.first().formId, entries, lists)
 
-    FormScreen(module.de, module.zh, onBack = vm::back) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            ModuleIcon(module.icon, Modifier.size(56.dp))
-            Text(
-                status.text,
-                color = if (status.ok) GreenOk else MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+    FormScreen(module.de, module.zh, onBack = vm::back, icon = module.icon) {
+        StatusBanner(status.text, status.ok)
 
         when (moduleId) {
-            "notlicht" -> Text(
+            "notlicht" -> InfoNote(
                 "Laut Bescheid (Auflage 3): Funktion monatlich prüfen; einmal jährlich Kapazitätskontrolle (Netz abschalten, mindestens 1 Stunde beobachten). " +
                     "Prüfbefunde mindestens 2 Jahre in der Betriebsanlage aufbewahren.\n" +
                     "批文要求：每月检查功能；每年一次电池容量检查（断电观察至少1小时）；记录在店内至少保存2年。",
-                style = MaterialTheme.typography.bodySmall,
             )
             "schaedlinge" -> Text(
-                "Kontrolle monatlich. Bei Auffälligkeit zusätzlich das Maßnahmenblatt ausfüllen. · 每月检查一次；发现异常时另填措施表。",
-                style = MaterialTheme.typography.bodySmall,
+                "Kontrolle monatlich. Bei Auffälligkeit zusätzlich das Maßnahmenblatt ausfüllen.\n每月检查一次；发现异常时另填措施表。",
+                style = MaterialTheme.typography.bodyMedium,
             )
             else -> {}
         }
 
-        Text("Ausfüllen · 填写", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        for (f in module.forms) {
-            Button(onClick = { vm.go(Route.Form(f.formId)) }, modifier = Modifier.fillMaxWidth()) {
-                Text("${f.fillDe} · ${f.fillZh}")
+        val fillIcons = listOf(Li.ClipboardCheck, Li.ClipboardPen)
+        val histIcons = listOf(Li.FileText, Li.ClipboardList)
+
+        if (module.forms.size == 1) {
+            val f = module.forms.first()
+            SectionTitle("Erfassen · 填写记录")
+            TileRow(
+                listOf(
+                    Tile(f.fillDe, f.fillZh, Li.ClipboardCheck) { vm.go(Route.Form(f.formId)) },
+                    Tile(f.histDe, f.histZh, Li.ListChecks) { vm.go(Route.History(f.formId)) },
+                ),
+            )
+        } else {
+            SectionTitle("Ausfüllen · 填写")
+            val fill = module.forms.mapIndexed { i, f ->
+                Tile(f.fillDe, f.fillZh, fillIcons[i % fillIcons.size]) { vm.go(Route.Form(f.formId)) }
+            }.toMutableList()
+            if (moduleId == "schaedlinge") {
+                fill.add(Tile("Anweisung & Plan ansehen", "须知与平面图", Li.BookOpen) { vm.go(Route.PestInfo) })
             }
+            TileRow(fill)
+
+            SectionTitle("Aufzeichnungen · 记录")
+            TileRow(
+                module.forms.mapIndexed { i, f ->
+                    Tile(f.histDe, f.histZh, histIcons[i % histIcons.size]) { vm.go(Route.History(f.formId)) }
+                },
+            )
         }
 
-        Text("Aufzeichnungen · 记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        for (f in module.forms) {
-            OutlinedButton(onClick = { vm.go(Route.History(f.formId)) }, modifier = Modifier.fillMaxWidth()) {
-                Text("${f.histDe} · ${f.histZh}")
-            }
-        }
+        SectionTitle("Drucken & Archiv · 打印与归档")
+        TileRow(
+            listOf(
+                Tile("Drucken /\nPDF erstellen", "打印 / 生成PDF", Li.Printer, corner = "PDF") { vm.go(Route.Export(module.id)) },
+                Tile("Archiv\n(Monatsberichte)", "归档（月度报告）", Li.Archive) { vm.go(Route.Archive(module.id)) },
+            ),
+        )
 
-        Text("Drucken & Archiv · 打印与归档", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        OutlinedButton(onClick = { vm.go(Route.Export(module.id)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Drucken / PDF erstellen · 打印 / 生成PDF")
-        }
-        OutlinedButton(onClick = { vm.go(Route.Archive(module.id)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Archiv (Monatsberichte) · 归档（月度报告）")
-        }
-
-        if (moduleId == "schaedlinge") {
-            OutlinedButton(onClick = { vm.go(Route.PestInfo) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Anweisung & Plan ansehen · 须知与平面图")
-            }
-        }
-
-        OutlinedButton(onClick = { vm.go(Route.ModuleSettings(module.id)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Einstellungen dieser Tabelle · 本表设置")
-        }
+        SectionTitle("Einstellungen · 设置")
+        WideTile("Einstellungen dieser Tabelle", "本表设置", Li.Settings) { vm.go(Route.ModuleSettings(module.id)) }
     }
 }
 
@@ -107,9 +108,12 @@ fun ModuleSettingsScreen(vm: AppViewModel, moduleId: String) {
         }
         val key = module.listKey
         if (key != null) {
-            Button(onClick = { vm.go(Route.ListEdit(key)) }, modifier = Modifier.fillMaxWidth()) {
-                Text("${module.listDe} · ${module.listZh}")
-            }
+            PillButton(
+                text = "${module.listDe} · ${module.listZh}",
+                onClick = { vm.go(Route.ListEdit(key)) },
+                icon = Li.Pencil,
+                filled = true,
+            )
         } else {
             Text(
                 "Für diese Tabelle gibt es keine bearbeitbaren Listen. · 本表没有可编辑的列表。",

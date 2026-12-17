@@ -186,7 +186,7 @@ object Reports {
                 rows.add(
                     listOf(
                         Cell(fmtDateTime(e.timeMillis)),
-                        Cell(v["supplier"].orEmpty()),
+                        Cell(v["supplier"].orEmpty() + (v["docnr"]?.takeIf { it.isNotBlank() }?.let { "\nRn./Ls.: $it" } ?: "")),
                         Cell(v["l$i.ware"].orEmpty()),
                         Cell(v["l$i.menge"].orEmpty()),
                         yn("pack"), yn("fresh"), yn("label"),

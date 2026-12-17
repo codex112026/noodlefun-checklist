@@ -23,6 +23,22 @@ import at.noodlefun.checklist.data.Logic
 
 private val BEFUND = listOf("ok" to "In Ordnung\n正常", "auffaellig" to "Auffällig\n异常")
 
+// Chinesische Beschriftungen der Kontrollpunkte (nur zur Anzeige; gespeichert wird weiterhin der deutsche Text).
+private val ZH_POS = mapOf(
+    "Eingang / Gastraum" to "入口 / 客区",
+    "Küche – Eingang" to "厨房 – 入口",
+    "Lager – Lebensmittel" to "仓库 – 食品",
+    "Lager / Umkleide" to "仓库 / 更衣室",
+    "Übergang Küche" to "厨房过渡区",
+    "Gastraum – rechts" to "客区 – 右侧",
+    "WC – Bereich" to "卫生间区域",
+    "Servicebereich" to "服务区",
+)
+private val ZH_DEVICE = mapOf("Ultraschallgerät" to "超声波驱鼠器", "Klebefalle" to "粘虫板", "Pheromonfalle" to "信息素诱捕器")
+private val ZH_TARGET = mapOf("Ratten / Mäuse" to "老鼠 / 鼠类", "Kakerlaken" to "蟑螂", "Motten" to "飞蛾（食品蛾）", "Silberfische" to "衣鱼（蠹虫）")
+
+private fun withZh(de: String, zh: String?): String = if (zh == null) de else "$de · $zh"
+
 @Composable
 fun KontrollblattScreen(vm: AppViewModel) {
     val d = vm.draft(Forms.SCHAEDLINGE)
@@ -30,12 +46,21 @@ fun KontrollblattScreen(vm: AppViewModel) {
     var error by remember { mutableStateOf<String?>(null) }
     val def = Forms.schaedlinge
 
-    FormScreen(def.de, def.zh, onBack = vm::back) {
-        Text("Alle 8 Kontrollpunkte laut Plan prüfen. · 按平面图检查全部8个点位。", style = MaterialTheme.typography.bodySmall)
+    FormScreen(def.de, def.zh, onBack = vm::back, badge = true) {
+        Text("Alle 8 Kontrollpunkte laut Plan prüfen. · 按平面图检查全部 8 个点位。", style = MaterialTheme.typography.bodyMedium)
         for (p in Forms.pestPoints) {
             SectionCard {
-                Text("${p.id} · ${p.position}", fontWeight = FontWeight.SemiBold)
-                Text("${p.device} – ${p.target}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "${p.id} · " + withZh(p.position, ZH_POS[p.position]),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                val zhDev = ZH_DEVICE[p.device]
+                val zhTarget = ZH_TARGET[p.target]
+                Text(
+                    "${p.device} – ${p.target}" + if (zhDev != null && zhTarget != null) " · $zhDev – $zhTarget" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 ChoiceButtons(BEFUND, d["p.${p.id}"], { d["p.${p.id}"] = it }, bad = setOf("auffaellig"))
                 if (d["p.${p.id}"] == "auffaellig") {
                     TextInput(
@@ -93,7 +118,7 @@ fun MassnahmeScreen(vm: AppViewModel) {
     val def = Forms.massnahme
     val point = Forms.pest(d["point"])
 
-    FormScreen(def.de, def.zh, onBack = vm::back) {
+    FormScreen(def.de, def.zh, onBack = vm::back, badge = true) {
         Text("Kontrollpunkt · 点位", fontWeight = FontWeight.SemiBold)
         RadioList(
             options = Forms.pestPoints.map { it.id to "${it.id} · ${it.position}" },

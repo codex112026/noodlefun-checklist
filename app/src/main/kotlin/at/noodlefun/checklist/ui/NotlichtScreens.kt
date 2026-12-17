@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import at.noodlefun.checklist.data.IconKind
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.noodlefun.checklist.data.Forms
 import at.noodlefun.checklist.data.ListKeys
@@ -39,15 +40,16 @@ fun NotlichtScreen(vm: AppViewModel) {
     fun lightBad(id: String): Boolean = listOf("s", "a", "b").any { d["$it.$id"] == "nein" }
     val anyBad = lights.any { lightBad(it.id) }
 
-    FormScreen(def.de, def.zh, onBack = vm::back) {
+    FormScreen(def.de, def.zh, onBack = vm::back, icon = IconKind.LIGHT) {
         Text(
             "Prüfweise (Prüftaste bzw. kurze Netztrennung) laut Herstellerangabe. · 测试方法按厂家说明（测试键或短暂断电）。",
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
         )
         if (lights.isEmpty()) {
             Text("Keine Leuchten angelegt (Einstellungen → Ausgangsleuchten). · 请先在设置中添加出口标志灯。")
         } else {
-            OutlinedButton(
+            PillButton(
+                text = "Alles in Ordnung · 全部正常",
                 onClick = {
                     for (li in lights) {
                         d["s.${li.id}"] = "ja"
@@ -55,24 +57,25 @@ fun NotlichtScreen(vm: AppViewModel) {
                         d["b.${li.id}"] = "ja"
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Alles in Ordnung · 全部正常") }
-            Text(
-                "Nur nach tatsächlicher Prüfung verwenden. · 请在实际检查之后再使用。",
-                style = MaterialTheme.typography.bodySmall,
+                icon = Li.CircleCheck,
             )
+            InfoNote("Nur nach tatsächlicher Prüfung verwenden. · 请在实际检查之后再使用。")
         }
         for (li in lights) {
-            SectionCard {
-                Text(li.name, fontWeight = FontWeight.SemiBold)
+            HeaderCard(title = li.name, ghost = Li.Siren, leading = { ExitBadge() }) {
                 val pos = li.attr("pos")
                 if (pos.isNotBlank()) Text(pos, style = MaterialTheme.typography.bodySmall)
-                Text("Sichtkontrolle: unbeschädigt, nicht verdeckt, Symbol gut lesbar? · 外观：未损坏、未被遮挡、图标清晰？")
-                ChoiceButtons(YES_NO, d["s.${li.id}"], { d["s.${li.id}"] = it }, bad = setOf("nein"))
-                Text("Betriebsanzeige (Ladekontrolle / grüne LED) leuchtet? · 运行指示灯（绿灯）亮？")
-                ChoiceButtons(YES_NO, d["a.${li.id}"], { d["a.${li.id}"] = it }, bad = setOf("nein"))
-                Text("Batteriebetrieb: Leuchte brennt beim Test? · 电池供电：测试时灯亮？")
-                ChoiceButtons(YES_NO, d["b.${li.id}"], { d["b.${li.id}"] = it }, bad = setOf("nein"))
+                QuestionBlock(Li.ClipboardCheck, "Sichtkontrolle: unbeschädigt, nicht verdeckt, Symbol gut lesbar? · 外观：未损坏、未被遮挡、图标清晰？") {
+                    ChoiceButtons(YES_NO, d["s.${li.id}"], { d["s.${li.id}"] = it }, bad = setOf("nein"))
+                }
+                Hairline()
+                QuestionBlock(Li.Lightbulb, "Betriebsanzeige (Ladekontrolle / grüne LED) leuchtet? · 运行指示灯（绿灯）亮？") {
+                    ChoiceButtons(YES_NO, d["a.${li.id}"], { d["a.${li.id}"] = it }, bad = setOf("nein"))
+                }
+                Hairline()
+                QuestionBlock(Li.Battery, "Batteriebetrieb: Leuchte brennt beim Test? · 电池供电：测试时灯亮？") {
+                    ChoiceButtons(YES_NO, d["b.${li.id}"], { d["b.${li.id}"] = it }, bad = setOf("nein"))
+                }
             }
         }
         if (anyBad) {
@@ -133,14 +136,12 @@ fun NotlichtJahrScreen(vm: AppViewModel) {
     val capOk = allAnswered && (minutes ?: 0) >= 60 && !failed
     val needNote = allAnswered && !capOk
 
-    FormScreen(def.de, def.zh, onBack = vm::back) {
-        Text(
-            "Eigenprüfung einmal jährlich (Bescheid Auflage 3): Netzversorgung abschalten und beobachten, ob die Leuchten mindestens 1 Stunde weiterbrennen. · " +
+    FormScreen(def.de, def.zh, onBack = vm::back, icon = IconKind.LIGHT) {
+        InfoNote(
+            "Eigenprüfung einmal jährlich (Bescheid Auflage 3): Netzversorgung abschalten und beobachten, ob die Leuchten mindestens 1 Stunde weiterbrennen.\n" +
                 "每年一次自检：断电后观察出口标志灯是否持续亮至少1小时。",
-            style = MaterialTheme.typography.bodySmall,
         )
-        SectionCard {
-            Text("Ablauf · 步骤", fontWeight = FontWeight.SemiBold)
+        HeaderCard(title = "Ablauf · 步骤", icon = Li.ListChecks) {
             Text(
                 "1. Die Leuchten waren vorher mindestens 24 h am Netz (Batterien voll).\n" +
                     "2. Nur den Stromkreis der Beleuchtung abschalten – keine Kühlgeräte! Am besten nach Betriebsschluss.\n" +
@@ -152,19 +153,24 @@ fun NotlichtJahrScreen(vm: AppViewModel) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        OutlinedButton(
+        PillButton(
+            text = "Datum der Prüfung · 检查日期: " + (date?.let { fmtDate(it) } ?: "bitte wählen · 请选择"),
             onClick = { pickDate(context, date ?: LocalDate.now(Tz.vienna)) { d["datum"] = it.toString() } },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Datum der Prüfung · 检查日期: " + (date?.let { fmtDate(it) } ?: "bitte wählen · 请选择")) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+            icon = Li.Calendar,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton(
+                text = "Strom aus · 断电\n" + d["von"].ifEmpty { "–:–" },
                 onClick = { pickTime(context, d["von"]) { d["von"] = it } },
                 modifier = Modifier.weight(1f),
-            ) { Text("Strom aus · 断电\n" + d["von"].ifEmpty { "–:–" }) }
-            OutlinedButton(
+                icon = Li.Clock,
+            )
+            PillButton(
+                text = "Ende · 结束\n" + d["bis"].ifEmpty { "–:–" },
                 onClick = { pickTime(context, d["bis"]) { d["bis"] = it } },
                 modifier = Modifier.weight(1f),
-            ) { Text("Ende · 结束\n" + d["bis"].ifEmpty { "–:–" }) }
+                icon = Li.Clock,
+            )
         }
         if (minutes != null) {
             val ok = minutes >= 60
@@ -174,16 +180,18 @@ fun NotlichtJahrScreen(vm: AppViewModel) {
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        Text("Vorher mindestens 24 h am Netz geladen? · 测试前通电充电至少24小时？")
-        ChoiceButtons(YES_NO, d["geladen"], { d["geladen"] = it }, bad = setOf("nein"))
+        SectionCard {
+            Text("Vorher mindestens 24 h am Netz geladen? · 测试前通电充电至少24小时？")
+            ChoiceButtons(YES_NO, d["geladen"], { d["geladen"] = it }, bad = setOf("nein"))
+        }
         if (lights.isEmpty()) {
             Text("Keine Leuchten angelegt (Einstellungen → Ausgangsleuchten). · 请先在设置中添加出口标志灯。")
         }
         for (li in lights) {
-            SectionCard {
-                Text(li.name, fontWeight = FontWeight.SemiBold)
-                Text("Brennt am Ende noch? · 结束时仍亮？")
-                ChoiceButtons(YES_NO, d["k.${li.id}"], { d["k.${li.id}"] = it }, bad = setOf("nein"))
+            HeaderCard(title = li.name, ghost = Li.Siren, leading = { ExitBadge() }) {
+                QuestionBlock(Li.Lightbulb, "Brennt am Ende noch? · 结束时仍亮？") {
+                    ChoiceButtons(YES_NO, d["k.${li.id}"], { d["k.${li.id}"] = it }, bad = setOf("nein"))
+                }
             }
         }
         if (allAnswered) {

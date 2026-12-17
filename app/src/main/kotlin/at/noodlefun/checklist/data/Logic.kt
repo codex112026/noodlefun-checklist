@@ -125,7 +125,7 @@ object Logic {
                 v["note"]?.let { out.add("Abweichung / Maßnahme: $it") }
             }
             Forms.WARE -> {
-                out.add("Lieferant: ${v["supplier"].orEmpty()}")
+                out.add("Lieferant: ${v["supplier"].orEmpty()}" + (v["docnr"]?.takeIf { it.isNotBlank() }?.let { " · Rn./Ls.-Nr.: $it" } ?: ""))
                 val n = v["lines"]?.toIntOrNull() ?: 0
                 for (i in 0 until n) {
                     out.add(

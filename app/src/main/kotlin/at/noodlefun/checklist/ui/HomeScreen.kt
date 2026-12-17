@@ -82,6 +82,7 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
                 Text(
                     "Checklisten · 检查表",
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
@@ -104,16 +105,22 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.go(Route.Export()) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("PDF-Export für Behörden · 导出PDF（检查用）")
-                }
-                OutlinedButton(onClick = { vm.go(Route.Archive()) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("PDF-Archiv · PDF归档")
-                }
-                OutlinedButton(onClick = { vm.go(Route.Settings) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Einstellungen · 设置")
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(
+                    text = "PDF-Export für Behörden · 导出PDF（检查用）",
+                    onClick = { vm.go(Route.Export()) },
+                    filled = true,
+                )
+                PillButton(
+                    text = "PDF-Archiv · PDF归档",
+                    onClick = { vm.go(Route.Archive()) },
+                    neutralBorder = true,
+                )
+                PillButton(
+                    text = "Einstellungen · 设置",
+                    onClick = { vm.go(Route.Settings) },
+                    neutralBorder = true,
+                )
                 TextButton(onClick = { vm.go(Route.Info) }) { Text("Info & Update · 信息与更新") }
             }
         }
@@ -123,28 +130,29 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
 @Composable
 private fun ModuleCard(module: FormModule, statusText: String, statusOk: Boolean, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().height(176.dp).clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth().height(190.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Tint),
     ) {
         Column(
-            Modifier.fillMaxSize().padding(12.dp),
+            Modifier.fillMaxSize().padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            ModuleIcon(module.icon, Modifier.size(44.dp))
+            ModuleIcon(module.icon, Modifier.size(52.dp))
             Column {
                 Text(
                     module.de,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(module.zh, style = MaterialTheme.typography.bodySmall)
+                Text(module.zh, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5D4037))
             }
             Text(
                 statusText,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (statusOk) GreenOk else MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (statusOk) GreenOk else MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
