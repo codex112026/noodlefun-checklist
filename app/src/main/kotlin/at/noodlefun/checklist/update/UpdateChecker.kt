@@ -32,7 +32,18 @@ object UpdateChecker {
 
     fun parse(text: String): UpdateInfo {
         val o = JSONObject(text)
-        val code = o.optString("tag_name").filter { it.isDigit() }.toIntOrNull() ?: 0
+        val tag = o.optString("tag_name").removePrefix("v")
+        val versionParts = tag.split(".")
+        val code = when {
+            versionParts.size == 3 && versionParts.all { it.toIntOrNull() != null } -> {
+                val major = versionParts[0].toInt()
+                val minor = versionParts[1].toInt()
+                val patch = versionParts[2].toInt()
+                major * 10_000 + minor * 100 + patch
+            }
+            versionParts.size == 1 -> versionParts[0].toIntOrNull() ?: 0
+            else -> 0
+        }
 
         val assets = o.optJSONArray("assets")
         var apkUrl: String? = null
@@ -58,7 +69,7 @@ object UpdateChecker {
         val notes = body.replace("[force]", "", ignoreCase = true).trim().take(400)
         return UpdateInfo(
             versionCode = code,
-            versionName = "1.0.$code",
+            versionName = tag,
             apkUrl = apkUrl,
             sha256 = sha,
             notes = notes,

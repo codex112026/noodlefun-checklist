@@ -59,7 +59,7 @@ jobs:
           gradle :app:assembleRelease --no-daemon \
             -PappVersionName=${{ steps.ver.outputs.name }} \
             -PappVersionCode=${{ steps.ver.outputs.code }} \
-            -PupdateBaseUrl="$UPDATE_BASE_URL"
+            -PupdateRepo=${{ github.repository }}
 
       - name: Signatur pruefen
         run: |
