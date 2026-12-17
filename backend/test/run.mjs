@@ -7,6 +7,7 @@ import worker from '../src/index.js';
 function makeD1() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0002_email_activation.sql', import.meta.url), 'utf8'));
   const wrap = (sql) => {
     const stmt = db.prepare(sql);
     const mk = (args) => ({
@@ -85,8 +86,9 @@ await ok('login: falsches Passwort -> 401, richtiges -> Cookie', async () => {
 await ok('admin ohne Cookie -> 401; mit Cookie ok; ohne x-requested-with POST -> 403', async () => {
   assert.equal((await call('GET', '/api/admin/me')).status, 401);
   assert.equal((await admin('GET', '/api/admin/me')).status, 200);
-  const r = await call('POST', '/api/admin/pair', { headers: { cookie } });
+  const r = await call('POST', '/api/admin/emails', { headers: { cookie } });
   assert.equal(r.status, 403);
+  assert.equal((await call('POST', '/api/pair', { body: { code: 'ABCDEFGH' } })).status, 404);
 });
 
 await ok('login-Sperre nach 10 Fehlversuchen', async () => {
@@ -97,18 +99,16 @@ await ok('login-Sperre nach 10 Fehlversuchen', async () => {
 });
 
 let tokA, tokB, idA, idB;
-await ok('Kopplung: Code -> Token (einmalig)', async () => {
-  const c = await j(await admin('POST', '/api/admin/pair'));
-  assert.match(c.code, /^[A-Z2-9]{8}$/);
-  let r = await call('POST', '/api/pair', { body: { code: c.code.toLowerCase(), name: 'Tablet' } });
-  assert.equal(r.status, 200);
-  const a = await j(r);
+await ok('E-Mail-Aktivierung: exakt, case-sensitiv, trimmt äußere Leerzeichen', async () => {
+  assert.equal((await admin('POST', '/api/admin/emails', { email: 'Shuhui@example.com' })).status, 200);
+  assert.equal((await admin('POST', '/api/admin/emails', { email: 'Shuhui@example.com' })).status, 409);
+  assert.equal((await call('POST', '/api/activate', { body: { email: 'shuhui@example.com', name: 'Falsches Case' } })).status, 403);
+  const aRes = await call('POST', '/api/activate', { body: { email: ' Shuhui@example.com ', name: 'Tablet' } });
+  assert.equal(aRes.status, 200);
+  const a = await j(aRes);
   tokA = a.token; idA = a.deviceId;
   assert.match(tokA, /^[0-9a-f]{64}$/);
-  r = await call('POST', '/api/pair', { body: { code: c.code, name: 'again' } });
-  assert.equal(r.status, 400);
-  const c2 = await j(await admin('POST', '/api/admin/pair'));
-  const b = await j(await call('POST', '/api/pair', { body: { code: c2.code, name: 'Handy' } }));
+  const b = await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'Handy' } }));
   tokB = b.token; idB = b.deviceId;
 });
 
@@ -236,11 +236,21 @@ await ok('Geraet sperren -> 401', async () => {
   assert.equal(d.devices.length, 2);
 });
 
+await ok('E-Mail deaktivieren sperrt alle zugehörigen Geräte sofort', async () => {
+  assert.equal((await admin('POST', '/api/admin/emails/Shuhui%40example.com/status', { active: false })).status, 200);
+  assert.equal((await dev(tokA, 'POST', '/api/sync', { since: 0 })).status, 401);
+  assert.equal((await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'New' } })).status, 403);
+  const emails = await j(await admin('GET', '/api/admin/emails'));
+  assert.equal(emails.emails[0].active, 0);
+});
+
 await ok('Paginierung: mehr als 500 Zeilen', async () => {
+  await admin('POST', '/api/admin/emails/Shuhui%40example.com/status', { active: true });
+  const fresh = await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'fresh' } }));
+  tokA = fresh.token;
   const many = [];
   for (let i = 0; i < 500; i++) many.push(entry(`aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0')}`, { updatedAt: 10 + i }));
-  const c = await j(await admin('POST', '/api/admin/pair'));
-  const p = await j(await call('POST', '/api/pair', { body: { code: c.code, name: 'C' } }));
+  const p = await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'C' } }));
   await dev(p.token, 'POST', '/api/sync', { since: 0, entries: many });
   const many2 = [];
   for (let i = 500; i < 700; i++) many2.push(entry(`aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0')}`, { updatedAt: 10 + i }));

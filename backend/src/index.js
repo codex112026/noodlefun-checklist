@@ -12,7 +12,6 @@ const LISTS = ['cleaning', 'drinks', 'devices', 'lights'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ARCHIVE_RE = /^\d{4}-\d{2}_[a-z_]{3,40}\.pdf$/;
 const ITEM_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
-const PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 // ---------- Helfer ----------
 
@@ -132,7 +131,7 @@ async function authDevice(request, env) {
   const m = (request.headers.get('authorization') || '').match(/^Bearer\s+([0-9a-f]{64})$/i);
   if (!m) return null;
   const hash = await sha256Hex(m[1].toLowerCase());
-  const row = await env.DB.prepare('SELECT id, name, last_seen FROM devices WHERE token_hash = ? AND revoked = 0').bind(hash).first();
+  const row = await env.DB.prepare('SELECT d.id, d.name, d.last_seen FROM devices d INNER JOIN authorized_emails a ON a.email = d.email AND a.active = 1 WHERE d.token_hash = ? AND d.revoked = 0').bind(hash).first();
   if (!row) return null;
   const now = Date.now();
   if (!row.last_seen || now - row.last_seen > 60_000) {
@@ -141,34 +140,32 @@ async function authDevice(request, env) {
   return row;
 }
 
-async function createPairCode(env) {
-  const now = Date.now();
-  await env.DB.prepare('DELETE FROM pair_codes WHERE expires_at < ?').bind(now).run();
-  let code = '';
-  const a = new Uint8Array(8);
-  crypto.getRandomValues(a);
-  for (const b of a) code += PAIR_ALPHABET[b % PAIR_ALPHABET.length];
-  await env.DB.prepare('INSERT INTO pair_codes (code, expires_at) VALUES (?, ?)').bind(code, now + 10 * 60 * 1000).run();
-  return { code, expiresAt: now + 10 * 60 * 1000 };
+function cleanEmail(value) {
+  // Trim only. Deliberately do not lowercase: the whitelist is case-sensitive.
+  return String(value || '').trim();
 }
 
-async function pairDevice(request, env) {
-  const key = 'pair:' + clientIp(request);
-  if (await isThrottled(env, key, 10)) return fail(429, 'Zu viele Versuche. Bitte spaeter erneut versuchen.');
+async function activateDevice(request, env) {
   const body = await readJson(request, 10_000);
-  const code = String(body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const name = String(body.name || 'Geraet').slice(0, 60);
-  const row = await env.DB.prepare('SELECT code FROM pair_codes WHERE code = ? AND expires_at > ?').bind(code, Date.now()).first();
-  if (!row) {
+  const email = cleanEmail(body.email);
+  const name = String(body.name || 'Geraet').trim().slice(0, 60) || 'Geraet';
+  const key = 'activate:' + clientIp(request);
+  if (await isThrottled(env, key, 10)) return fail(429, 'Zu viele Versuche. Bitte spaeter erneut versuchen.');
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     await noteFailure(env, key);
-    return fail(400, 'Code ungueltig oder abgelaufen');
+    return fail(400, 'E-Mail-Adresse ungueltig');
   }
-  await env.DB.prepare('DELETE FROM pair_codes WHERE code = ?').bind(code).run();
+  const allowed = await env.DB.prepare('SELECT email FROM authorized_emails WHERE email = ? AND active = 1').bind(email).first();
+  if (!allowed) {
+    await noteFailure(env, key);
+    await new Promise((r) => setTimeout(r, 250));
+    return fail(403, 'E-Mail-Adresse nicht freigegeben oder deaktiviert');
+  }
   await clearFailures(env, key);
   const token = randomHex(32);
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO devices (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)')
-    .bind(id, name, await sha256Hex(token), Date.now()).run();
+  await env.DB.prepare('INSERT INTO devices (id, name, token_hash, created_at, email) VALUES (?, ?, ?, ?, ?)')
+    .bind(id, name, await sha256Hex(token), Date.now(), email).run();
   return json({ token, deviceId: id });
 }
 
@@ -350,10 +347,42 @@ async function adminRoutes(request, env, url, path, method) {
 
   if (path === '/api/admin/me') return json({ ok: true });
 
-  if (path === '/api/admin/pair' && method === 'POST') return json(await createPairCode(env));
+  if (path === '/api/admin/emails' && method === 'GET') {
+    const rows = (await env.DB.prepare(
+      `SELECT a.email, a.active, a.created_at, COUNT(d.id) AS device_count
+       FROM authorized_emails a LEFT JOIN devices d ON d.email = a.email
+       GROUP BY a.email ORDER BY a.created_at DESC`,
+    ).all()).results;
+    return json({ emails: rows });
+  }
+  if (path === '/api/admin/emails' && method === 'POST') {
+    const body = await readJson(request, 10_000);
+    const email = cleanEmail(body.email);
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, 'E-Mail-Adresse ungueltig');
+    const existing = await env.DB.prepare('SELECT email FROM authorized_emails WHERE email = ?').bind(email).first();
+    if (existing) return fail(409, 'E-Mail-Adresse ist bereits vorhanden');
+    await env.DB.prepare('INSERT INTO authorized_emails (email, active, created_at) VALUES (?, 1, ?)')
+      .bind(email, Date.now()).run();
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/api\/admin\/emails\/(.+)\/status$/)) && method === 'POST') {
+    const email = decodeURIComponent(m[1]).trim();
+    const body = await readJson(request, 10_000);
+    const active = body.active ? 1 : 0;
+    await env.DB.prepare('UPDATE authorized_emails SET active = ? WHERE email = ?').bind(active, email).run();
+    if (!active) await env.DB.prepare('UPDATE devices SET revoked = 1 WHERE email = ?').bind(email).run();
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/api\/admin\/emails\/(.+)$/)) && method === 'DELETE') {
+    const email = decodeURIComponent(m[1]).trim();
+    await env.DB.prepare('UPDATE devices SET revoked = 1 WHERE email = ?').bind(email).run();
+    await env.DB.prepare('DELETE FROM authorized_emails WHERE email = ?').bind(email).run();
+    return json({ ok: true });
+  }
+
 
   if (path === '/api/admin/devices' && method === 'GET') {
-    const rows = (await env.DB.prepare('SELECT id, name, created_at, last_seen, revoked FROM devices ORDER BY created_at DESC').all()).results;
+    const rows = (await env.DB.prepare('SELECT id, name, email, created_at, last_seen, revoked FROM devices ORDER BY created_at DESC').all()).results;
     return json({ devices: rows });
   }
   if ((m = path.match(/^\/api\/admin\/devices\/([0-9a-f-]{36})\/revoke$/)) && method === 'POST') {
@@ -487,7 +516,7 @@ async function handleApi(request, env, url) {
   if (path === '/api/health') return json({ ok: true });
   if (path === '/api/login' && method === 'POST') return login(request, env);
   if (path === '/api/logout' && method === 'POST') return logout();
-  if (path === '/api/pair' && method === 'POST') return pairDevice(request, env);
+  if (path === '/api/activate' && method === 'POST') return activateDevice(request, env);
 
   if (path === '/api/sync' && method === 'POST') {
     const dev = await authDevice(request, env);

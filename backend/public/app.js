@@ -294,23 +294,47 @@ async function viewArchive() {
   }));
 }
 
+async function viewEmails() {
+  const { emails } = await api('/api/admin/emails');
+  $('#view').innerHTML = `
+    <h2>E-Mail-Freigabe · 邮箱授权</h2>
+    <div class="card">
+      <label>Autorisierte E-Mail-Adresse · 添加授权邮箱</label>
+      <div class="bar"><input id="emailNew" type="email" placeholder="name@example.com" style="flex:1"><button class="primary" id="emailAdd">Hinzufügen · 添加</button></div>
+      <p class="muted">Die App wird aktiviert, wenn die eingegebene Adresse exakt übereinstimmt. Groß-/Kleinschreibung wird unterschieden; Leerzeichen außen werden entfernt. · App 输入邮箱必须与这里完全一致，区分大小写，自动去除前后空格。</p>
+    </div>
+    <table><thead><tr><th>E-Mail-Adresse · 邮箱</th><th>Geräte · 设备数</th><th>Status</th><th></th></tr></thead><tbody>${
+      emails.map((e) => `<tr><td>${esc(e.email)}</td><td>${e.device_count}</td><td>${e.active ? 'aktiv · 已启用' : '<span class="warn">deaktiviert · 已停用</span>'}</td><td>${e.active ? `<button class="danger" data-email-off="${encodeURIComponent(e.email)}">Deaktivieren · 停用</button>` : `<button class="ghost" data-email-on="${encodeURIComponent(e.email)}">Aktivieren · 启用</button>`} <button class="danger" data-email-del="${encodeURIComponent(e.email)}">Löschen · 删除</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Noch keine freigegebenen E-Mail-Adressen. · 暂无授权邮箱。</td></tr>'
+    }</tbody></table>`;
+  $('#emailAdd').addEventListener('click', async () => {
+    const email = $('#emailNew').value.trim();
+    if (!email) return;
+    await api('/api/admin/emails', { method: 'POST', body: { email } });
+    viewEmails();
+  });
+  document.querySelectorAll('[data-email-off],[data-email-on]').forEach((b) => b.addEventListener('click', async () => {
+    const email = decodeURIComponent(b.dataset.emailOff || b.dataset.emailOn);
+    const active = !!b.dataset.emailOn;
+    if (!active && !confirm('E-Mail deaktivieren? Zugehörige Geräte verlieren sofort die Synchronisierung. · 停用邮箱？关联设备将立即失去同步权限。')) return;
+    await api(`/api/admin/emails/${encodeURIComponent(email)}/status`, { method: 'POST', body: { active } });
+    viewEmails();
+  }));
+  document.querySelectorAll('[data-email-del]').forEach((b) => b.addEventListener('click', async () => {
+    const email = decodeURIComponent(b.dataset.emailDel);
+    if (!confirm(`E-Mail ${email} löschen? Zugehörige Geräte werden gesperrt. · 确定删除并停用关联设备？`)) return;
+    await api(`/api/admin/emails/${encodeURIComponent(email)}`, { method: 'DELETE' });
+    viewEmails();
+  }));
+}
+
 async function viewDevices() {
   const { devices } = await api('/api/admin/devices');
   $('#view').innerHTML = `
     <h2>Geräte · 设备</h2>
-    <div class="card">
-      <button class="primary" id="pairBtn">Kopplungscode erzeugen · 生成配对码</button>
-      <div id="pairOut" style="margin-top:10px"></div>
-      <p class="muted">In der App: Einstellungen → Synchronisierung → Server-Adresse und Code eingeben. Der Code gilt 10 Minuten und nur einmal. · 在app里：设置 → 同步 → 输入服务器地址和配对码；10分钟内有效，只能用一次。</p>
-    </div>
-    <table><thead><tr><th>Gerät · 设备</th><th>Gekoppelt</th><th>Zuletzt aktiv</th><th>Status</th><th></th></tr></thead><tbody>${
-      devices.map((d) => `<tr><td>${esc(d.name)}</td><td>${fmtDT(d.created_at)}</td><td>${d.last_seen ? fmtDT(d.last_seen) : '–'}</td><td>${d.revoked ? '<span class="warn">gesperrt</span>' : 'aktiv'}</td>
-        <td>${d.revoked ? '' : `<button class="danger" data-rev="${d.id}">Sperren · 停用</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Noch keine Geräte. · 暂无设备。</td></tr>'
+    <p class="muted">Geräte werden durch eine freigegebene E-Mail-Adresse aktiviert. Einzelne Geräte können hier separat gesperrt werden. · 设备通过授权邮箱激活，也可以在这里单独撤销某台设备。</p>
+    <table><thead><tr><th>Gerät · 设备</th><th>E-Mail</th><th>Aktiviert</th><th>Zuletzt aktiv</th><th>Status</th><th></th></tr></thead><tbody>${
+      devices.map((d) => `<tr><td>${esc(d.name)}</td><td>${esc(d.email || '–')}</td><td>${fmtDT(d.created_at)}</td><td>${d.last_seen ? fmtDT(d.last_seen) : '–'}</td><td>${d.revoked ? '<span class="warn">gesperrt</span>' : 'aktiv'}</td><td>${d.revoked ? '' : `<button class="danger" data-rev="${d.id}">Sperren · 停用</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Noch keine Geräte. · 暂无设备。</td></tr>'
     }</tbody></table>`;
-  $('#pairBtn').addEventListener('click', async () => {
-    const r = await api('/api/admin/pair', { method: 'POST' });
-    $('#pairOut').innerHTML = `<div class="code">${esc(r.code)}</div><div class="muted">gültig bis ${fmtDT(r.expiresAt)}</div>`;
-  });
   document.querySelectorAll('[data-rev]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('Gerät sperren? Es kann dann nicht mehr synchronisieren. · 停用该设备？之后它无法再同步。')) return;
     await api(`/api/admin/devices/${b.dataset.rev}/revoke`, { method: 'POST' });
@@ -318,7 +342,7 @@ async function viewDevices() {
   }));
 }
 
-const VIEWS = { entries: viewEntries, lists: viewLists, archive: viewArchive, devices: viewDevices };
+const VIEWS = { entries: viewEntries, lists: viewLists, archive: viewArchive, emails: viewEmails, devices: viewDevices };
 
 function openTab(tab) {
   state.tab = tab;

@@ -124,19 +124,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             throw e
         } catch (e: Exception) {
             android.util.Log.e("Checkliste", "Sync-Fehler", e)
+            if (!store.syncConfigured) paired = false
             syncStatus = "Fehler: " + (e.message ?: e.javaClass.simpleName)
         } finally {
             syncBusy = false
         }
     }
 
-    fun pairDevice(serverUrl: String, code: String, deviceName: String) {
+    fun activateDevice(serverUrl: String, email: String, deviceName: String) {
         viewModelScope.launch {
             syncBusy = true
             try {
-                syncManager.pair(serverUrl, code, deviceName)
+                syncManager.activate(serverUrl, email, deviceName)
                 paired = true
-                syncStatus = "Gekoppelt ✓ · 配对成功"
+                syncStatus = "Aktiviert ✓ · 激活成功"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -151,7 +152,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun unpair() {
         store.resetSync()
         paired = false
-        syncStatus = "Nicht gekoppelt · 尚未配对"
+        syncStatus = "Nicht aktiviert · 尚未激活"
     }
 
     // ---------- Ausgeblendete Kacheln ----------

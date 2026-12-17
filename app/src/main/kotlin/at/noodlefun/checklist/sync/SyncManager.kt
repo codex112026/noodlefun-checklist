@@ -32,12 +32,13 @@ class SyncManager(private val context: Context, private val store: Store) {
         val ARCHIVE_NAME = Regex("^\\d{4}-\\d{2}_[a-z_]{3,40}\\.pdf$")
     }
 
-    // ---------- Kopplung ----------
+    // ---------- E-Mail-Aktivierung ----------
 
-    suspend fun pair(serverUrl: String, code: String, deviceName: String) = withContext(Dispatchers.IO) {
+    suspend fun activate(serverUrl: String, email: String, deviceName: String) = withContext(Dispatchers.IO) {
         val base = normalizeUrl(serverUrl)
-        val body = JSONObject().put("code", code.trim()).put("name", deviceName.trim().ifEmpty { "Gerät" })
-        val res = request("POST", "$base/api/pair", null, body.toString().toByteArray(), "application/json")
+        val normalizedEmail = email.trim() // intentionally preserve case
+        val body = JSONObject().put("email", normalizedEmail).put("name", deviceName.trim().ifEmpty { "Gerät" })
+        val res = request("POST", "$base/api/activate", null, body.toString().toByteArray(), "application/json")
         if (res.code != 200) throw SyncException(errorText(res))
         val token = JSONObject(String(res.body)).getString("token")
         store.syncUrl = base
@@ -59,7 +60,7 @@ class SyncManager(private val context: Context, private val store: Store) {
     // ---------- Abgleich ----------
 
     suspend fun syncNow(): SyncResult = withContext(Dispatchers.IO) {
-        if (!store.syncConfigured) throw SyncException("Nicht gekoppelt. · 尚未配对。")
+        if (!store.syncConfigured) throw SyncException("Nicht aktiviert. · 尚未激活。")
         val base = store.syncUrl
         val token = store.syncToken
         val started = System.currentTimeMillis()
@@ -84,7 +85,12 @@ class SyncManager(private val context: Context, private val store: Store) {
             body.put("entries", entriesJson(entryChunks.getOrElse(round) { emptyList() }))
             body.put("items", itemsJson(itemChunks.getOrElse(round) { emptyList() }))
             val res = request("POST", "$base/api/sync", token, body.toString().toByteArray(), "application/json")
-            if (res.code == 401) throw SyncException("Gerät ist nicht (mehr) gekoppelt. Bitte neu koppeln. · 设备未配对或已被停用，请重新配对。")
+            if (res.code == 401) {
+                val savedServer = store.syncUrl
+                store.resetSync()
+                store.syncUrl = savedServer
+                throw SyncException("Gerät nicht aktiviert oder Freigabe entzogen. Bitte erneut aktivieren. · 设备未激活或授权已撤销，请重新激活。")
+            }
             if (res.code != 200) throw SyncException(errorText(res))
             val o = JSONObject(String(res.body))
 
