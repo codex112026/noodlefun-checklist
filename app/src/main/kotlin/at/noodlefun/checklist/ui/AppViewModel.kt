@@ -82,7 +82,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var syncBusy by mutableStateOf(false)
         private set
-    var syncStatus by mutableStateOf(if (store.syncConfigured) "" else "Nicht gekoppelt · 尚未配对")
+    var syncStatus by mutableStateOf("")
         private set
     private var syncJob: Job? = null
     private var lastSyncAttempt = 0L

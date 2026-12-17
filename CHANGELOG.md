@@ -1,4 +1,11 @@
-# Änderungen · 更新记录
+# Changelog
+
+## Email activation onboarding
+- Require email activation before entering the app on first launch or after server-confirmed revocation.
+- Persist the activation token locally; normal restarts and temporary network outages do not ask for the email again.
+- Keep the Sync page status/sync-only; activation is moved to the startup gate.
+- Use the configured default server `https://check.noodlefun.at` on first activation.
+
 
 版本号对应 GitHub Releases 里的 `v数字`。每次发布在最上面追加一条。
 

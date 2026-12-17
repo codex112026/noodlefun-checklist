@@ -120,6 +120,7 @@ fun FormScreen(
     scrollState: ScrollState = rememberScrollState(),
     icon: IconKind? = null,
     badge: Boolean = false,
+    showBack: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -130,8 +131,10 @@ fun FormScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
-            Text("‹ Zurück · 返回", fontWeight = FontWeight.Medium)
+        if (showBack) {
+            TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
+                Text("‹ Zurück · 返回", fontWeight = FontWeight.Medium)
+            }
         }
         Box(Modifier.fillMaxWidth().mountains()) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

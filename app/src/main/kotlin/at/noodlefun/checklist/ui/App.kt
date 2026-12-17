@@ -22,7 +22,13 @@ import at.noodlefun.checklist.update.UpdateViewModel
 fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
     val update by updateVm.state.collectAsStateWithLifecycle()
 
-    BackHandler(enabled = vm.canGoBack) { vm.back() }
+    BackHandler(enabled = vm.canGoBack && vm.paired) { vm.back() }
+
+    // Erstaktivierung ist ein Start-Gate: keine Navigation in die App ohne gespeichertes Token.
+    if (!vm.paired) {
+        ActivationScreen(vm)
+        return
+    }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
