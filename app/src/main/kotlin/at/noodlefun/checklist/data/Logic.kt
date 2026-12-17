@@ -141,6 +141,13 @@ object Logic {
             }
             Forms.REINIGUNG -> {
                 val tasks = lists[ListKeys.CLEANING].orEmpty()
+                val periodLabel = when (v["period"]) {
+                    "täglich" -> "Tägliche Reinigung"
+                    "wöchentlich" -> "Wöchentliche Reinigung"
+                    "monatlich" -> "Monatliche Reinigung"
+                    else -> "Reinigung"
+                }
+                out.add("Zeitraum: $periodLabel")
                 val done = tasks.filter { v["c.${it.id}"] == "1" }.map { it.name }
                 out.add("Erledigt (${done.size}):")
                 done.forEach { out.add("• $it") }

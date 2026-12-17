@@ -110,26 +110,75 @@ fun ListEditScreen(vm: AppViewModel, key: String) {
     var editing by remember { mutableStateOf<ManagedItem?>(null) }
 
     FormScreen(spec.de, spec.zh, onBack = vm::back) {
-        Button(
-            onClick = { editing = ManagedItem(vm.store.newItemId(key), "", emptyMap(), true) },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(spec.addLabel) }
-        for (itm in items) {
-            SectionCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            itm.name + if (itm.active) "" else "  (deaktiviert · 已停用)",
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        val sub = when (key) {
-                            ListKeys.DEVICES -> "Soll: ${Logic.sollText(itm)}"
-                            ListKeys.CLEANING -> "Häufigkeit: " + itm.attr("freq").ifEmpty { "noch offen" }
-                            else -> ""
+        if (key == ListKeys.CLEANING) {
+            Text(
+                "Jede Häufigkeit wird getrennt verwaltet. In der täglichen Kontrolle erscheinen nur Aufgaben des ausgewählten Zeitraums. · 每个周期独立管理；日常检查只显示所选周期的项目。",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val groups = listOf(
+                "täglich" to "Tägliche Reinigung · 每日清洁计划",
+                "wöchentlich" to "Wöchentliche Reinigung · 每周清洁计划",
+                "monatlich" to "Monatliche Reinigung · 每月清洁计划",
+            )
+            fun groupOf(freq: String): String = when {
+                freq == "täglich" -> "täglich"
+                freq == "wöchentlich" -> "wöchentlich"
+                freq.startsWith("monatlich") -> "monatlich"
+                else -> ""
+            }
+            for ((freq, heading) in groups) {
+                SectionTitle(heading)
+                OutlinedButton(
+                    onClick = {
+                        editing = ManagedItem(vm.store.newItemId(key), "", mapOf("freq" to freq), true)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("${spec.addLabel} · ${heading.substringBefore(" · ")}") }
+                val grouped = items.filter { groupOf(it.attr("freq")) == freq }
+                if (grouped.isEmpty()) {
+                    Text("Noch keine Aufgaben · 暂无项目", style = MaterialTheme.typography.bodySmall)
+                }
+                for (itm in grouped) {
+                    SectionCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(itm.name + if (itm.active) "" else "  (deaktiviert · 已停用)", fontWeight = FontWeight.SemiBold)
+                                Text("${itm.attr("how").takeIf { it.isNotBlank() } ?: "Methode nicht festgelegt"}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
                         }
-                        if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
+                }
+            }
+            val unassigned = items.filter { groupOf(it.attr("freq")) == "" }
+            if (unassigned.isNotEmpty()) {
+                SectionTitle("Weitere / nicht zugeordnet · 其他/未分类")
+                Text("Diese Aufgaben erscheinen nicht in den täglichen, wöchentlichen oder monatlichen Prüfungen, bis eine Häufigkeit festgelegt ist. · 设置频率前，这些项目不会出现在周期检查中。", style = MaterialTheme.typography.bodySmall)
+                for (itm in unassigned) {
+                    SectionCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(itm.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { editing = ManagedItem(vm.store.newItemId(key), "", emptyMap(), true) }, modifier = Modifier.fillMaxWidth()) { Text(spec.addLabel) }
+            }
+        } else {
+            Button(
+                onClick = { editing = ManagedItem(vm.store.newItemId(key), "", emptyMap(), true) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(spec.addLabel) }
+            for (itm in items) {
+                SectionCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(itm.name + if (itm.active) "" else "  (deaktiviert · 已停用)", fontWeight = FontWeight.SemiBold)
+                            val sub = if (key == ListKeys.DEVICES) "Soll: ${Logic.sollText(itm)}" else ""
+                            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
+                    }
                 }
             }
         }

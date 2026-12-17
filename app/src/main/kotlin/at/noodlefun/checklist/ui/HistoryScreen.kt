@@ -3,7 +3,8 @@ package at.noodlefun.checklist.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -72,7 +73,12 @@ private fun HistoryCard(vm: AppViewModel, e: Entry, lists: Map<String, List<at.n
     val editedAt = e.values["_editedAt"]?.toLongOrNull()
     val issue = Logic.hasIssue(e, lists)
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { open = !open },
+        modifier = Modifier.fillMaxWidth().pointerInput(e.id) {
+            detectTapGestures(
+                onTap = { open = !open },
+                onLongPress = { vm.beginEdit(e) },
+            )
+        },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -109,7 +115,7 @@ private fun HistoryCard(vm: AppViewModel, e: Entry, lists: Map<String, List<at.n
                     }
                 }
             } else {
-                Text("Antippen für Details · 点击查看详情", style = MaterialTheme.typography.labelSmall)
+                Text("Antippen: Details · 点击查看详情；长按: Bearbeiten · 长按修改", style = MaterialTheme.typography.labelSmall)
             }
         }
     }

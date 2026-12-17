@@ -55,12 +55,6 @@ private val TABS = listOf(
     FreqTab("monatlich", "Monatlich", "每月检查", "30", "Fortschritt Monat", "本月进度"),
 )
 
-/** Gruppen, die nicht als Karteireiter erscheinen, werden unter der Liste einzeln gezeigt. */
-private val OTHER_GROUPS = listOf(
-    "bei Bedarf" to "Bei Bedarf · 按需",
-    "" to "Häufigkeit noch nicht festgelegt · 频率待定",
-)
-
 private fun groupOf(freq: String): String = when {
     freq == "täglich" -> "täglich"
     freq == "wöchentlich" -> "wöchentlich"
@@ -157,22 +151,15 @@ fun ReinigungScreen(vm: AppViewModel) {
 
         TaskCard(inTab, d, entries, openId) { openId = it }
 
-        for ((freq, title) in OTHER_GROUPS) {
-            val inGroup = tasks.filter { groupOf(it.attr("freq")) == freq }
-            if (inGroup.isEmpty()) continue
-            SectionTitle(title)
-            TaskCard(inGroup, d, entries, openId) { openId = it }
-        }
-
         OutlinedButton(
             onClick = { vm.go(Route.ListEdit(ListKeys.CLEANING)) },
             modifier = Modifier.fillMaxWidth(),
             border = BorderStroke(1.5.dp, NeutralBorder),
-        ) { Text("Reinigungsplan bearbeiten (Aufgaben hinzufügen/löschen) · 编辑清洁计划（增删项目）") }
+        ) { Text("Reinigungsplan verwalten · 管理清洁计划") }
 
         TextInput("Bemerkung (optional) · 备注（可选）", d["note"], { d["note"] = it }, minLines = 2)
         SubmitSection(error, label = "Alle erledigten Aufgaben speichern · 保存今日记录", icon = Li.CircleCheck) {
-            val any = tasks.any { d["c.${it.id}"] == "1" }
+            val any = inTab.any { d["c.${it.id}"] == "1" }
             error = if (any) null else "Bitte mindestens eine Aufgabe abhaken. · 请至少勾选一项。"
             if (any) showSign = true
         }
@@ -185,7 +172,10 @@ fun ReinigungScreen(vm: AppViewModel) {
             onDismiss = { showSign = false },
             onConfirm = { name, bmp ->
                 showSign = false
-                vm.submit(Forms.REINIGUNG, d.values(), name, bmp)
+                val periodKeys = inTab.map { "c.${it.id}" }.toSet()
+                val submitted = d.values().filterKeys { it == "note" || it in periodKeys }.toMutableMap()
+                submitted["period"] = tabKey
+                vm.submit(Forms.REINIGUNG, submitted, name, bmp)
                 vm.back()
             },
         )

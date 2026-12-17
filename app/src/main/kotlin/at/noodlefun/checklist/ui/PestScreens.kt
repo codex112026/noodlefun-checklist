@@ -99,9 +99,11 @@ fun KontrollblattScreen(vm: AppViewModel) {
                 val abnormal = Forms.pestPoints.filter { d["p.${it.id}"] == "auffaellig" }
                 val firstText = abnormal.firstOrNull()?.let { d["pm.${it.id}"] }.orEmpty()
                 vm.submit(Forms.SCHAEDLINGE, d.values(), name, bmp)
+                val savedControl = vm.entries.value.filter { it.formId == Forms.SCHAEDLINGE }.maxByOrNull { it.timeMillis }
                 vm.back()
                 if (abnormal.isNotEmpty() && !wasEditing) {
                     val m = vm.draft(Forms.MASSNAHME)
+                    m["controlId"] = savedControl?.id.orEmpty()
                     m["point"] = abnormal.first().id
                     m["befund"] = firstText
                     vm.toast("Auffälligkeit: bitte Maßnahmenblatt ausfüllen. · 有异常：请填写措施表。")
@@ -116,37 +118,52 @@ fun KontrollblattScreen(vm: AppViewModel) {
 fun MassnahmeScreen(vm: AppViewModel) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     val latestPest = entries.filter { it.formId == Forms.SCHAEDLINGE }.maxByOrNull { it.timeMillis }
-    val abnormalPoints = latestPest?.let { entry ->
+    val d = vm.draft(Forms.MASSNAHME)
+    val activeControl = entries.firstOrNull { it.formId == Forms.SCHAEDLINGE && it.id == d["controlId"] } ?: latestPest
+    val abnormalPoints = activeControl?.let { entry ->
         Forms.pestPoints.filter { entry.values["p.${it.id}"] == "auffaellig" }
     }.orEmpty()
-    val d = vm.draft(Forms.MASSNAHME)
+    val completedPointIds = activeControl?.let { control ->
+        entries.filter { it.formId == Forms.MASSNAHME && it.values["status"] == "erledigt" }
+            .filter { it.values["controlId"] == control.id || (it.values["controlId"].isNullOrBlank() && it.timeMillis >= control.timeMillis) }
+            .mapNotNull { it.values["point"] }.toSet()
+    }.orEmpty()
+    val pendingPoints = abnormalPoints.filterNot { it.id in completedPointIds }
+    val availablePoints = if (vm.isEditing(Forms.MASSNAHME)) {
+        (pendingPoints + abnormalPoints.filter { it.id == d["point"] } + listOfNotNull(Forms.pest(d["point"])))
+            .distinctBy { it.id }
+    } else pendingPoints
     var showSign by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val def = Forms.massnahme
     val point = Forms.pest(d["point"])
-    LaunchedEffect(abnormalPoints) {
-        if (abnormalPoints.isNotEmpty() && abnormalPoints.none { it.id == d["point"] }) {
-            d["point"] = abnormalPoints.first().id
-            d["befund"] = latestPest?.values?.get("pm.${abnormalPoints.first().id}").orEmpty()
+    LaunchedEffect(availablePoints, activeControl?.id) {
+        if (availablePoints.isNotEmpty() && availablePoints.none { it.id == d["point"] }) {
+            d["point"] = availablePoints.first().id
+            d["befund"] = activeControl?.values?.get("pm.${availablePoints.first().id}").orEmpty()
+            d["controlId"] = activeControl?.id.orEmpty()
         }
     }
 
     FormScreen(def.de, def.zh, onBack = vm::back, badge = true) {
         Text("Kontrollpunkt · 点位", fontWeight = FontWeight.SemiBold)
-        if (abnormalPoints.isEmpty()) {
+        if (abnormalPoints.isEmpty() && availablePoints.isEmpty()) {
             InfoNote("Im letzten Kontrollblatt wurde keine Auffälligkeit festgestellt. Das Maßnahmenblatt ist daher nicht verfügbar.\n最近一次检查没有发现异常，因此无需填写措施表。")
+        } else if (availablePoints.isEmpty()) {
+            InfoNote("Alle auffälligen Kontrollpunkte dieses Kontrollblatts sind als erledigt dokumentiert. Änderungen sind nur im Verlauf möglich.\n本次检查的异常点位均已完成；如需修改，请在历史记录中操作。")
         } else {
             RadioList(
-                options = abnormalPoints.map { it.id to "${it.id} · ${it.position}" },
-                selected = d["point"].takeIf { id -> abnormalPoints.any { it.id == id } }.orEmpty(),
+                options = availablePoints.map { it.id to "${it.id} · ${it.position}" },
+                selected = d["point"].takeIf { id -> availablePoints.any { it.id == id } }.orEmpty(),
                 onSelect = {
                     d["point"] = it
-                    d["befund"] = latestPest?.values?.get("pm.$it").orEmpty()
+                    d["controlId"] = activeControl?.id.orEmpty()
+                    d["befund"] = activeControl?.values?.get("pm.$it").orEmpty()
                 },
             )
         }
-        if (abnormalPoints.isNotEmpty()) {
-            if (point != null && abnormalPoints.any { it.id == point.id }) {
+        if (availablePoints.isNotEmpty()) {
+            if (point != null && availablePoints.any { it.id == point.id }) {
                 Text("Gerät: ${point.device} · Zielschädling: ${point.target}", style = MaterialTheme.typography.bodySmall)
             }
             TextInput("Feststellung / Beobachtung · 发现/观察到的情况", d["befund"], { d["befund"] = it }, minLines = 2)
@@ -160,7 +177,7 @@ fun MassnahmeScreen(vm: AppViewModel) {
         )
             SubmitSection(error) {
                 error = when {
-                    d["point"].isBlank() || abnormalPoints.none { it.id == d["point"] } -> "Bitte einen auffälligen Kontrollpunkt wählen. · 请选择有异常的点位。"
+                    d["point"].isBlank() || availablePoints.none { it.id == d["point"] } -> "Bitte einen verfügbaren auffälligen Kontrollpunkt wählen. · 请选择可处理的异常点位。"
                     d["befund"].isBlank() || d["sofort"].isBlank() ->
                         "Feststellung und Sofortmaßnahme ausfüllen. · 请填写发现情况和立即措施。"
                     d["status"].isBlank() -> "Bitte Status wählen. · 请选择状态。"

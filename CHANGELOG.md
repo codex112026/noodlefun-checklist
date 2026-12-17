@@ -24,3 +24,12 @@
 - 第二阶段：5 张检查表可填写（冷藏温度、进货验收、清洁消毒、饮料、虫害检查表+措施表），电子签名，本机离线保存，可添加/停用冰箱和饮料，PDF 导出（A4 横向，带 logo）
 - App 内更新提醒（与 xiaozhangben 相同：读取 GitHub Releases）
 - 首页：logo 和 5 张检查表的列表（暂只显示）
+
+
+## Fourth-round workflow updates
+
+- Pest measures are now tied to the exact pest control sheet; points marked completed are locked for that control sheet.
+- Follow-up points remain available until marked completed; historical measure entries can be opened for editing with a long press.
+- Cleaning tasks are shown only in their selected daily, weekly, or monthly tab.
+- Cleaning records now store the selected frequency and only that frequency's checked tasks.
+- Cleaning-plan settings now separate daily, weekly, and monthly task management, with frequency preselected when adding a task.

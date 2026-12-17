@@ -68,15 +68,22 @@ fun ModuleHubScreen(vm: AppViewModel, moduleId: String) {
                     .filter { values["p.${it.id}"] == "auffaellig" }
                     .map { it.id }
             }.orEmpty()
+            val completedPestIds = latestPest?.let { control ->
+                entries.filter { it.formId == at.noodlefun.checklist.data.Forms.MASSNAHME && it.values["status"] == "erledigt" }
+                    .filter { it.values["controlId"] == control.id || (it.values["controlId"].isNullOrBlank() && it.timeMillis >= control.timeMillis) }
+                    .mapNotNull { it.values["point"] }.toSet()
+            }.orEmpty()
+            val pendingPestIds = abnormalPestIds.filterNot { it in completedPestIds }
             val fill = module.forms.mapIndexed { i, f ->
                 val isMeasure = moduleId == "schaedlinge" && f.formId == at.noodlefun.checklist.data.Forms.MASSNAHME
                 Tile(
                     f.fillDe, f.fillZh, fillIcons[i % fillIcons.size],
-                    enabled = !isMeasure || abnormalPestIds.isNotEmpty(),
+                    enabled = !isMeasure || pendingPestIds.isNotEmpty(),
                 ) {
-                    if (isMeasure && abnormalPestIds.isNotEmpty()) {
+                    if (isMeasure && pendingPestIds.isNotEmpty()) {
                         val draft = vm.draft(at.noodlefun.checklist.data.Forms.MASSNAHME)
-                        val firstId = abnormalPestIds.first()
+                        val firstId = pendingPestIds.first()
+                        draft["controlId"] = latestPest?.id.orEmpty()
                         draft["point"] = firstId
                         draft["befund"] = latestPest?.values?.get("pm.$firstId").orEmpty()
                     }
