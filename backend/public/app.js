@@ -337,50 +337,49 @@ async function viewArchive() {
 async function viewEmails() {
   const { emails } = await api('/api/admin/emails');
   $('#view').innerHTML = `
-    <h2>E-Mail-Freigabe · 邮箱授权</h2>
-    <div class="card">
-      <label>Autorisierte E-Mail-Adresse · 添加授权邮箱</label>
-      <div class="bar"><input id="emailNew" type="email" placeholder="name@example.com" style="flex:1"><button class="primary" id="emailAdd">Hinzufügen · 添加</button></div>
-      <p class="muted">Die App wird aktiviert, wenn die eingegebene Adresse exakt übereinstimmt. Groß-/Kleinschreibung wird unterschieden; Leerzeichen außen werden entfernt. · App 输入邮箱必须与这里完全一致，区分大小写，自动去除前后空格。</p>
-    </div>
-    <table><thead><tr><th>E-Mail-Adresse · 邮箱</th><th>Geräte · 设备数</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>${
-      emails.map((e) => { const forms = JSON.parse(e.visible_forms || '[]'); return `<tr><td>${esc(e.email)}</td><td>${e.device_count}</td><td>${e.active ? 'aktiv · 已启用' : '<span class="warn">deaktiviert · 已停用</span>'}</td><td>${e.active ? `<button class="danger" data-email-off="${encodeURIComponent(e.email)}">Deaktivieren · 停用</button>` : `<button class="ghost" data-email-on="${encodeURIComponent(e.email)}">Aktivieren · 启用</button>`} <button class="danger" data-email-del="${encodeURIComponent(e.email)}">Löschen · 删除</button></td></tr>
-      <tr><td colspan="4"><div class="card"><strong>权限设置 · Berechtigungen</strong><div class="bar">
-      <label><input type="checkbox" data-perm="can_view" ${e.can_view ? 'checked' : ''}> 查看表格 · 查看/阅读</label>
-      <label><input type="checkbox" data-perm="can_fill" ${e.can_fill ? 'checked' : ''}> 填写新记录 · 新增</label>
-      <label><input type="checkbox" data-perm="can_edit" ${e.can_edit ? 'checked' : ''}> 修改已有记录 · 修改</label></div>
-      <p class="muted">有查看权限时自动允许 PDF 发送与本地保存。· 查看权限默认包含 PDF 导出、发送和本地保存。</p>
-      <div class="bar"><strong>可见表格 · Sichtbare Formulare</strong>${FORMS.map(f => `<label><input type="checkbox" data-form="${f.id}" ${forms.includes(f.id) ? 'checked' : ''}> ${esc(f.de)} · ${esc(f.zh)}</label>`).join('')}</div>
-      <button class="primary" data-save-perms="${encodeURIComponent(e.email)}">保存权限 · Rechte speichern</button></div></td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">Noch keine freigegebenen E-Mail-Adressen. · 暂无授权邮箱。</td></tr>'
-    }</tbody></table>`;
+    <section class="page-heading"><div><h2>E-Mail-Freigabe · 邮箱授权</h2><p class="muted">邮箱授权、设备数量与权限统一管理。相同邮箱下的所有设备共享权限。</p></div><span class="count-pill">${emails.length} E-Mail(s)</span></section>
+    <section class="card add-email-card">
+      <div class="section-title"><strong>授权新邮箱 · Neue Freigabe</strong></div>
+      <div class="add-email-row"><input id="emailNew" type="email" placeholder="name@example.com" aria-label="E-Mail-Adresse"><button class="primary" id="emailAdd">Hinzufügen · 添加</button></div>
+      <p class="muted">App 输入邮箱必须与这里完全一致，区分大小写，自动去除前后空格。</p>
+    </section>
+    <div class="email-list">${emails.map((e) => { const forms = JSON.parse(e.visible_forms || '[]'); return `
+      <section class="email-card">
+        <div class="email-card-head"><div class="email-identity"><strong>${esc(e.email)}</strong><span class="muted">${e.device_count} 台设备</span></div><span class="status-pill ${e.active ? 'is-active' : 'is-off'}">${e.active ? 'Aktiv · 已启用' : 'Deaktiviert · 已停用'}</span></div>
+        <div class="email-actions">${e.active ? `<button class="danger" data-email-off="${encodeURIComponent(e.email)}">Deaktivieren · 停用</button>` : `<button class="ghost" data-email-on="${encodeURIComponent(e.email)}">Aktivieren · 启用</button>`}<button class="danger" data-email-del="${encodeURIComponent(e.email)}">Löschen · 删除</button></div>
+        <div class="permissions-panel"><div class="section-title"><strong>权限设置 · Berechtigungen</strong><span class="muted">同邮箱设备统一生效</span></div>
+          <div class="permission-grid">
+            <label class="permission-option"><input type="checkbox" data-perm="can_view" ${e.can_view ? 'checked' : ''}><span><b>查看表格</b><small>Lesen / Anzeigen</small></span></label>
+            <label class="permission-option"><input type="checkbox" data-perm="can_fill" ${e.can_fill ? 'checked' : ''}><span><b>填写新记录</b><small>Neue Einträge</small></span></label>
+            <label class="permission-option"><input type="checkbox" data-perm="can_edit" ${e.can_edit ? 'checked' : ''}><span><b>修改已有记录</b><small>Einträge bearbeiten</small></span></label>
+          </div>
+          <p class="permission-note">有查看权限时，默认允许 PDF 导出、发送和保存到本地。</p>
+          <div class="form-permissions"><div class="section-title"><strong>可见表格 · Sichtbare Formulare</strong><span class="muted">勾选允许显示的表格</span></div><div class="form-grid">${FORMS.map(f => `<label class="form-option"><input type="checkbox" data-form="${f.id}" ${forms.includes(f.id) ? 'checked' : ''}><span>${esc(f.de)}<small>${esc(f.zh)}</small></span></label>`).join('')}</div></div>
+          <div class="save-row"><button class="primary" data-save-perms="${encodeURIComponent(e.email)}">保存权限 · Rechte speichern</button></div>
+        </div>
+      </section>`; }).join('') || '<div class="empty-state">Noch keine freigegebenen E-Mail-Adressen. · 暂无授权邮箱。</div>'}</div>`;
   $('#emailAdd').addEventListener('click', async () => {
-    const email = $('#emailNew').value.trim();
-    if (!email) return;
-    await api('/api/admin/emails', { method: 'POST', body: { email } });
-    viewEmails();
+    const email = $('#emailNew').value.trim(); if (!email) return;
+    await api('/api/admin/emails', { method: 'POST', body: { email } }); viewEmails();
   });
   document.querySelectorAll('[data-email-off],[data-email-on]').forEach((b) => b.addEventListener('click', async () => {
-    const email = decodeURIComponent(b.dataset.emailOff || b.dataset.emailOn);
-    const active = !!b.dataset.emailOn;
+    const email = decodeURIComponent(b.dataset.emailOff || b.dataset.emailOn); const active = !!b.dataset.emailOn;
     if (!active && !confirm('E-Mail deaktivieren? Zugehörige Geräte verlieren sofort die Synchronisierung. · 停用邮箱？关联设备将立即失去同步权限。')) return;
-    await api(`/api/admin/emails/${encodeURIComponent(email)}/status`, { method: 'POST', body: { active } });
-    viewEmails();
+    await api(`/api/admin/emails/${encodeURIComponent(email)}/status`, { method: 'POST', body: { active } }); viewEmails();
   }));
   document.querySelectorAll('[data-email-del]').forEach((b) => b.addEventListener('click', async () => {
-    const email = decodeURIComponent(b.dataset.emailDel);
-    if (!confirm(`E-Mail ${email} löschen? Zugehörige Geräte werden gesperrt. · 确定删除并停用关联设备？`)) return;
-    await api(`/api/admin/emails/${encodeURIComponent(email)}`, { method: 'DELETE' });
-    viewEmails();
-  }));  document.querySelectorAll('[data-save-perms]').forEach((b) => b.addEventListener('click', async () => {
-    const row = b.closest('tr');
-    const panel = row.previousElementSibling ? row : b.closest('tr');
-    const card = b.closest('.card');
+    const email = decodeURIComponent(b.dataset.emailDel); if (!confirm(`E-Mail ${email} löschen? Zugehörige Geräte werden gesperrt. · 确定删除并停用关联设备？`)) return;
+    await api(`/api/admin/emails/${encodeURIComponent(email)}`, { method: 'DELETE' }); viewEmails();
+  }));
+  document.querySelectorAll('[data-save-perms]').forEach((b) => b.addEventListener('click', async () => {
+    const card = b.closest('.email-card');
     const canView = !!card.querySelector('[data-perm="can_view"]').checked;
     const canFill = !!card.querySelector('[data-perm="can_fill"]').checked;
     const canEdit = !!card.querySelector('[data-perm="can_edit"]').checked;
     const visibleForms = [...card.querySelectorAll('[data-form]:checked')].map(x => x.dataset.form);
-    await api(`/api/admin/emails/${b.dataset.savePerms}/permissions`, { method: 'POST', body: { canView, canFill, canEdit, visibleForms } });
-    viewEmails();
+    b.disabled = true; b.textContent = 'Speichern… · 保存中';
+    try { await api(`/api/admin/emails/${b.dataset.savePerms}/permissions`, { method: 'POST', body: { canView, canFill, canEdit, visibleForms } }); viewEmails(); }
+    catch (e) { b.disabled = false; b.textContent = '保存权限 · Rechte speichern'; alert(e.message); }
   }));
 }
 

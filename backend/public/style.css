@@ -33,3 +33,55 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 img.sig { max-width: 260px; max-height: 100px; background: #fff; border: 1px solid var(--line); }
 ul.lines { margin: 4px 0 8px; padding-left: 18px; }
 @media (max-width: 700px) { th, td { padding: 6px; font-size: 13px; } }
+
+/* Responsive administration layout */
+.page-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:8px 0 16px; }
+.page-heading h2 { margin:0 0 4px; }
+.page-heading p { margin:0; }
+.count-pill,.status-pill { display:inline-flex; align-items:center; border-radius:999px; padding:5px 10px; font-size:12px; font-weight:650; white-space:nowrap; background:#fff; border:1px solid var(--line); }
+.status-pill.is-active { color:#17643a; background:#e9f6ed; border-color:#b9ddc3; }
+.status-pill.is-off { color:#9b2420; background:#fff0ee; border-color:#e8c1bc; }
+.add-email-card { background:#fff; border:1px solid var(--line); }
+.section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.add-email-row { display:flex; gap:10px; align-items:center; }
+.add-email-row input { flex:1; min-width:0; }
+.email-list { display:grid; gap:16px; }
+.email-card { min-width:0; background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 2px 8px rgba(50,25,15,.045); }
+.email-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1px solid #eee3de; }
+.email-identity { display:flex; flex-direction:column; gap:3px; min-width:0; overflow-wrap:anywhere; }
+.email-identity strong { font-size:16px; }
+.email-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; padding:12px 0; }
+.permissions-panel { background:#faf6f3; border:1px solid #eee1da; border-radius:11px; padding:16px; }
+.permission-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.permission-option,.form-option { display:flex; align-items:flex-start; gap:9px; margin:0; padding:11px; background:#fff; border:1px solid var(--line); border-radius:9px; color:#222; cursor:pointer; }
+.permission-option input,.form-option input { width:17px; height:17px; flex:0 0 auto; margin:2px 0 0; accent-color:var(--red); }
+.permission-option span,.form-option span { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.permission-option small,.form-option small { color:#777; font-size:12px; }
+.permission-note { margin:12px 0; padding:9px 11px; border-left:3px solid var(--red); background:#fff; color:#555; font-size:13px; }
+.form-permissions { border-top:1px solid #e8dcd5; padding-top:14px; }
+.form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.form-option { font-size:13px; }
+.save-row { display:flex; justify-content:flex-end; margin-top:14px; }
+.empty-state { background:#fff; border:1px dashed var(--line); border-radius:12px; padding:24px; text-align:center; color:#777; }
+button:disabled { opacity:.6; cursor:wait; }
+@media (min-width:900px) { .email-list { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; } }
+@media (max-width:600px) {
+  main { padding:12px; }
+  header { padding:12px; align-items:flex-start; }
+  header nav { flex-basis:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  header nav button { min-width:0; text-align:center; padding:9px 7px; font-size:13px; }
+  header #logout { margin-left:auto; }
+  .card { padding:14px; }
+  .page-heading { align-items:flex-start; }
+  .add-email-row { align-items:stretch; flex-direction:column; }
+  .add-email-row button { width:100%; }
+  .email-card { padding:13px; }
+  .email-card-head { align-items:flex-start; flex-direction:column; }
+  .email-actions { justify-content:flex-start; }
+  .permissions-panel { padding:11px; }
+  .permission-grid { grid-template-columns:1fr; }
+  .form-grid { grid-template-columns:1fr; }
+  .section-title { align-items:flex-start; flex-direction:column; gap:3px; }
+  .save-row button { width:100%; }
+  table { display:block; overflow-x:auto; white-space:nowrap; }
+}
