@@ -79,3 +79,7 @@ NOODLE FUN 的 Android 检查表 app（Alser Straße 19/5, 1080 Wien）。
 - 记录在本机离线保存，并导出统一风格的 PDF。
 - 第三阶段（最后做）：网页后台——在家也能填写、同步、导出；月度归档 PDF 的删除权限放在后台；清洁项目和饮料的增删也要能在后台操作。
 - 品牌：logo 矢量文件在 `brand/Nooldefun.ai`；字样不改动，颜色可调整，排版可改。
+
+## Gemeinsamer NOODLE-FUN-Arbeitsbereich
+
+Alle autorisierten Geräte arbeiten im gemeinsamen Workspace `noodlefun`. Checklisten-Vorlagen/Listen (`items`) und ausgefüllte Prüfprotokolle (`entries`) werden zentral gespeichert und geräteübergreifend synchronisiert – unabhängig davon, welche E-Mail-Adresse ein Gerät aktiviert hat. E-Mail-Berechtigungen steuern ausschließlich, welche Formulare ein Gerät sehen bzw. ausfüllen/bearbeiten darf; sie erzeugen keine getrennten Datenbestände. Das Deaktivieren oder Löschen einer E-Mail-Adresse löscht keine gemeinsamen Prüfprotokolle oder Listen. Die optionale E-Mail-Filterung im Admin-Export dient nur zur Auswertung nach Ersteller-Gerät.

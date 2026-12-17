@@ -312,6 +312,7 @@ async function sync(request, env, dev) {
   const deletedArchive = dev.permissions.canExport ? (await env.DB.prepare('SELECT name FROM archive WHERE deleted = 1').all()).results.map((r) => r.name) : [];
 
   return json({
+    workspaceId: 'noodlefun',
     now,
     cursor,
     more,

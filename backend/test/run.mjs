@@ -99,7 +99,7 @@ await ok('login-Sperre nach 10 Fehlversuchen', async () => {
   await env.DB.prepare('DELETE FROM throttle').run();
 });
 
-let tokA, tokB, idA, idB;
+let tokA, tokB, tokC, idA, idB;
 await ok('E-Mail-Aktivierung: exakt, case-sensitiv, trimmt äußere Leerzeichen', async () => {
   assert.equal((await admin('POST', '/api/admin/emails', { email: 'Shuhui@example.com' })).status, 200);
   assert.equal((await admin('POST', '/api/admin/emails', { email: 'Shuhui@example.com' })).status, 409);
@@ -111,6 +111,9 @@ await ok('E-Mail-Aktivierung: exakt, case-sensitiv, trimmt äußere Leerzeichen'
   assert.match(tokA, /^[0-9a-f]{64}$/);
   const b = await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'Handy' } }));
   tokB = b.token; idB = b.deviceId;
+  assert.equal((await admin('POST', '/api/admin/emails', { email: 'employee@example.com' })).status, 200);
+  const c = await j(await call('POST', '/api/activate', { body: { email: 'employee@example.com', name: 'Mitarbeiter' } }));
+  tokC = c.token;
 });
 
 await ok('sync ohne Token -> 401', async () => {
@@ -123,7 +126,7 @@ const E2 = '22222222-2222-4222-8222-222222222222';
 const entry = (id, over = {}) => ({ id, form: 'kuehl', t: 1_700_000_000_000, name: 'Anna', v: { 't.k1': '3' }, updatedAt: 1000, deleted: false, ...over });
 
 let cursorB = 0;
-await ok('Geraet A pusht Eintraege+Listen, B zieht sie', async () => {
+await ok('邮箱不同的设备仍共享全店记录和列表', async () => {
   let r = await dev(tokA, 'POST', '/api/sync', {
     since: 0,
     entries: [entry(E1), entry(E2, { form: 'reinigung', v: { 'c.r1': '1' } }), { id: 'bad', form: 'x' }],
@@ -134,8 +137,9 @@ await ok('Geraet A pusht Eintraege+Listen, B zieht sie', async () => {
   });
   let a = await j(r);
   assert.equal(a.entries.length, 0, 'eigene Daten kommen nicht zurueck');
-  r = await dev(tokB, 'POST', '/api/sync', { since: 0 });
+  r = await dev(tokC, 'POST', '/api/sync', { since: 0 });
   const b = await j(r);
+  assert.equal(b.workspaceId, 'noodlefun');
   assert.equal(b.entries.length, 2);
   assert.equal(b.items.length, 1);
   assert.equal(b.items[0].attrs.freq, 'täglich');
@@ -234,7 +238,7 @@ await ok('Geraet sperren -> 401', async () => {
   assert.equal((await admin('POST', `/api/admin/devices/${idB}/revoke`)).status, 200);
   assert.equal((await dev(tokB, 'POST', '/api/sync', { since: 0 })).status, 401);
   const d = await j(await admin('GET', '/api/admin/devices'));
-  assert.equal(d.devices.length, 2);
+  assert.equal(d.devices.length, 3);
 });
 
 await ok('E-Mail deaktivieren sperrt alle zugehörigen Geräte sofort', async () => {
@@ -242,7 +246,7 @@ await ok('E-Mail deaktivieren sperrt alle zugehörigen Geräte sofort', async ()
   assert.equal((await dev(tokA, 'POST', '/api/sync', { since: 0 })).status, 401);
   assert.equal((await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'New' } })).status, 403);
   const emails = await j(await admin('GET', '/api/admin/emails'));
-  assert.equal(emails.emails[0].active, 0);
+  assert.equal(emails.emails.find((x) => x.email === 'Shuhui@example.com').active, 0);
 });
 
 await ok('Paginierung: mehr als 500 Zeilen', async () => {
