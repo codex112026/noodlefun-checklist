@@ -9,6 +9,8 @@ function makeD1() {
   db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0002_email_activation.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0003_email_permissions.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0004_email_form_settings_permission.sql', import.meta.url), 'utf8'));
+  db.exec("UPDATE authorized_emails SET can_manage_forms = 1 WHERE email = 'Shuhui@example.com'");
   const wrap = (sql) => {
     const stmt = db.prepare(sql);
     const mk = (args) => ({
@@ -102,6 +104,7 @@ await ok('login-Sperre nach 10 Fehlversuchen', async () => {
 let tokA, tokB, tokC, idA, idB;
 await ok('E-Mail-Aktivierung: exakt, case-sensitiv, trimmt äußere Leerzeichen', async () => {
   assert.equal((await admin('POST', '/api/admin/emails', { email: 'Shuhui@example.com' })).status, 200);
+  await env.DB.prepare('UPDATE authorized_emails SET can_manage_forms = 1 WHERE email = ?').bind('Shuhui@example.com').run();
   assert.equal((await admin('POST', '/api/admin/emails', { email: 'Shuhui@example.com' })).status, 409);
   assert.equal((await call('POST', '/api/activate', { body: { email: 'shuhui@example.com', name: 'Falsches Case' } })).status, 403);
   const aRes = await call('POST', '/api/activate', { body: { email: ' Shuhui@example.com ', name: 'Tablet' } });
