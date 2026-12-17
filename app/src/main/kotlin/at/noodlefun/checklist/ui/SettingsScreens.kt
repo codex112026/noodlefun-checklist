@@ -96,9 +96,6 @@ fun SettingsScreen(vm: AppViewModel) {
         Button(onClick = { vm.go(Route.Sync) }, modifier = Modifier.fillMaxWidth()) {
             Text("Synchronisierung (Backend) · 同步（网页后台）")
         }
-        OutlinedButton(onClick = { vm.go(Route.Info) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Info & Update · 信息与更新")
-        }
     }
 }
 
