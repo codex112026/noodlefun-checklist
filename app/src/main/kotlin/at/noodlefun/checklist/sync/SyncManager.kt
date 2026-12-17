@@ -47,12 +47,14 @@ class SyncManager(private val context: Context, private val store: Store) {
             store.permissionCanFill = p.optBoolean("canFill", true)
             store.permissionCanEdit = p.optBoolean("canEdit", true)
             store.permissionCanManageForms = p.optBoolean("canManageForms", false)
+            store.permissionTestMode = p.optBoolean("testMode", false)
             val forms = p.optJSONArray("visibleForms")
             if (forms != null) store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
         }
         store.syncUrl = base
         store.syncToken = token
         store.syncCursor = 0L
+        if (store.permissionTestMode) store.beginTestMode()
         store.lastPush = 0L
         store.sigUploaded = emptySet()
         store.archiveUploaded = emptySet()
@@ -73,6 +75,21 @@ class SyncManager(private val context: Context, private val store: Store) {
         val base = store.syncUrl
         val token = store.syncToken
         val started = System.currentTimeMillis()
+
+        // Finish the server-side quarantine using an empty, dedicated handshake request.
+        // Never reuse a precomputed upload batch from before the quarantine response.
+        if (store.pendingTestQuarantineAck) {
+            val ackBody = JSONObject().put("since", store.syncCursor).put("completeTestQuarantine", true)
+            val ack = request("POST", "$base/api/sync", token, ackBody.toString().toByteArray(), "application/json")
+            if (ack.code != 200) throw SyncException(errorText(ack))
+            val ackJson = JSONObject(String(ack.body))
+            if (!ackJson.optBoolean("testQuarantineReleased", false)) {
+                throw SyncException("Testdaten-Isolation noch nicht bestätigt. Bitte erneut synchronisieren. · 测试数据隔离尚未确认，请重试同步。")
+            }
+            store.pendingTestQuarantineAck = false
+            store.lastSyncAt = System.currentTimeMillis()
+            return@withContext SyncResult(0, 0, 0)
+        }
 
         val pushSince = if (store.lastPush == 0L) 0L else store.lastPush - PUSH_OVERLAP_MS
         val pushEntries = store.entriesToPush(pushSince)
@@ -107,6 +124,24 @@ class SyncManager(private val context: Context, private val store: Store) {
                 store.permissionCanFill = p.optBoolean("canFill", true)
                 store.permissionCanEdit = p.optBoolean("canEdit", true)
                 store.permissionCanManageForms = p.optBoolean("canManageForms", false)
+                val nextTestMode = p.optBoolean("testMode", o.optBoolean("testMode", false))
+                if (store.permissionTestMode && !nextTestMode) {
+                    // Keep only test-period changes local forever; unchanged central records remain editable after test mode.
+                    store.finishTestMode()
+                    store.archiveUploaded = Archive.listAuto(context).map { it.name }.toSet()
+                } else if (!store.permissionTestMode && nextTestMode) {
+                    store.beginTestMode()
+                }
+                if (o.optBoolean("testDataQuarantined", false)) {
+                    if (store.permissionTestMode) store.finishTestMode() else store.freezePendingLocalData()
+                    store.archiveUploaded = Archive.listAuto(context).map { it.name }.toSet()
+                    store.permissionTestMode = false
+                    store.pendingTestQuarantineAck = true
+                    // Abort this entire multi-batch run. No remaining precomputed chunk may be sent.
+                    store.lastSyncAt = System.currentTimeMillis()
+                    return@withContext SyncResult(0, 0, 0)
+                }
+                store.permissionTestMode = nextTestMode
                 val forms = p.optJSONArray("visibleForms")
                 if (forms != null) store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
             }
@@ -126,9 +161,11 @@ class SyncManager(private val context: Context, private val store: Store) {
             round++
         } while ((more || round < pushRounds) && round < 200)
 
-        uploadSignatures(base, token)
-        downloadSignatures(base, token, pulledWithSig)
-        syncArchive(base, token, deletedArchive)
+        if (!store.permissionTestMode) {
+            uploadSignatures(base, token)
+            downloadSignatures(base, token, pulledWithSig)
+            syncArchive(base, token, deletedArchive)
+        }
 
         store.syncCursor = (since - CURSOR_OVERLAP).coerceAtLeast(0L)
         store.lastPush = started
@@ -141,7 +178,7 @@ class SyncManager(private val context: Context, private val store: Store) {
         var n = 0
         for (e in store.entries.value) {
             if (n >= 60) break
-            if (e.id in done) continue
+            if (e.id in done || store.isLocalOnlyEntry(e.id)) continue
             val bytes = store.signatureBytes(e.id) ?: continue
             val res = request("PUT", "$base/api/sig/${e.id}", token, bytes, "image/png")
             if (res.code == 200) {

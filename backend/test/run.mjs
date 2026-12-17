@@ -10,6 +10,8 @@ function makeD1() {
   db.exec(readFileSync(new URL('../migrations/0002_email_activation.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0003_email_permissions.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0004_email_form_settings_permission.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0005_email_test_mode.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0006_device_test_quarantine.sql', import.meta.url), 'utf8'));
   db.exec("UPDATE authorized_emails SET can_manage_forms = 1 WHERE email = 'Shuhui@example.com'");
   const wrap = (sql) => {
     const stmt = db.prepare(sql);
@@ -117,6 +119,52 @@ await ok('E-Mail-Aktivierung: exakt, case-sensitiv, trimmt äußere Leerzeichen'
   assert.equal((await admin('POST', '/api/admin/emails', { email: 'employee@example.com' })).status, 200);
   const c = await j(await call('POST', '/api/activate', { body: { email: 'employee@example.com', name: 'Mitarbeiter' } }));
   tokC = c.token;
+});
+
+await ok('Testmodus blockiert zentrale Daten und verlangt exakte E-Mail zum Beenden', async () => {
+  const email = 'testmode@example.com';
+  assert.equal((await admin('POST', '/api/admin/emails', { email })).status, 200);
+  let r = await admin('POST', `/api/admin/emails/${encodeURIComponent(email)}/permissions`, {
+    canView: true, canFill: true, canEdit: true, canManageForms: true,
+    visibleForms: ['kuehl', 'reinigung'], testMode: true,
+  });
+  assert.equal(r.status, 200);
+  const activated = await j(await call('POST', '/api/activate', { body: { email, name: 'Testgeraet' } }));
+  assert.equal(activated.permissions.testMode, true);
+  const token = activated.token;
+  const before = await env.DB.prepare('SELECT COUNT(*) AS n FROM entries WHERE deleted = 0').first();
+  const pushed = await dev(token, 'POST', '/api/sync', { since: 0, entries: [{ id: '33333333-3333-4333-8333-333333333333', form: 'kuehl', t: 1700000000000, name: 'Test', v: {}, updatedAt: 999, deleted: false }], items: [{ list: 'cleaning', id: 'testitem', name: 'Test', attrs: {}, updatedAt: 999 }] });
+  assert.equal(pushed.status, 200);
+  const payload = await j(pushed);
+  assert.equal(payload.testMode, true);
+  assert.equal(payload.entries.length, 0);
+  const sigId = '55555555-5555-4555-8555-555555555555';
+  assert.equal((await dev(token, 'PUT', '/api/sig/' + sigId, null, new Uint8Array(120).fill(1).buffer)).status, 403);
+  assert.equal((await dev(token, 'POST', '/api/archive/2026-12_test_report.pdf', null, new TextEncoder().encode('%PDF-test').buffer)).status, 403);
+  const after = await env.DB.prepare('SELECT COUNT(*) AS n FROM entries WHERE deleted = 0').first();
+  assert.equal(after.n, before.n, 'Testdaten duerfen nicht in die zentrale DB gelangen');
+  r = await admin('POST', `/api/admin/emails/${encodeURIComponent(email)}/permissions`, {
+    canView: true, canFill: true, canEdit: true, canManageForms: true,
+    visibleForms: ['kuehl', 'reinigung'], testMode: false, confirmEmail: 'Testmode@example.com',
+  });
+  assert.equal(r.status, 403);
+  r = await admin('POST', `/api/admin/emails/${encodeURIComponent(email)}/permissions`, {
+    canView: true, canFill: true, canEdit: true, canManageForms: true,
+    visibleForms: ['kuehl', 'reinigung'], testMode: false, confirmEmail: email,
+  });
+  assert.equal(r.status, 200);
+  const quarantined = await j(await dev(token, 'POST', '/api/sync', { since: 0, entries: [{ id: '44444444-4444-4444-8444-444444444444', form: 'kuehl', t: 1700000000000, name: 'Test', v: {}, updatedAt: 1000, deleted: false }] }));
+  assert.equal(quarantined.testDataQuarantined, true);
+  const afterExit = await env.DB.prepare('SELECT COUNT(*) AS n FROM entries WHERE id = ?').bind('44444444-4444-4444-8444-444444444444').first();
+  assert.equal(afterExit.n, 0, 'Nach Testmodus-Ende wird jeder normale Sync quarantiniert');
+  const stillQuarantined = await j(await dev(token, 'POST', '/api/sync', { since: 0, entries: [{ id: '66666666-6666-4666-8666-666666666666', form: 'kuehl', t: 1700000000000, name: 'Batch 2', v: {}, updatedAt: 1001, deleted: false }] }));
+  assert.equal(stillQuarantined.testDataQuarantined, true, 'Quarantaene bleibt ueber weitere Batches hinweg aktiv');
+  const payloadAck = await j(await dev(token, 'POST', '/api/sync', { since: 0, completeTestQuarantine: true, entries: [{ id: '77777777-7777-4777-8777-777777777777', form: 'kuehl', t: 1700000000000, name: 'Unzulaessig', v: {}, updatedAt: 1002, deleted: false }] }));
+  assert.equal(payloadAck.testDataQuarantined, true, 'Ack mit Payload darf Quarantaene nicht aufheben');
+  const released = await j(await dev(token, 'POST', '/api/sync', { since: 0, completeTestQuarantine: true }));
+  assert.equal(released.testQuarantineReleased, true, 'Leeres explizites Ack gibt das Geraet frei');
+  const afterAck = await env.DB.prepare('SELECT COUNT(*) AS n FROM entries WHERE id IN (?, ?, ?)').bind('66666666-6666-4666-8666-666666666666', '77777777-7777-4777-8777-777777777777', '44444444-4444-4444-8444-444444444444').first();
+  assert.equal(afterAck.n, 0, 'Kein Testdatensatz gelangt waehrend der Quarantaene in die zentrale DB');
 });
 
 await ok('sync ohne Token -> 401', async () => {
@@ -241,7 +289,7 @@ await ok('Geraet sperren -> 401', async () => {
   assert.equal((await admin('POST', `/api/admin/devices/${idB}/revoke`)).status, 200);
   assert.equal((await dev(tokB, 'POST', '/api/sync', { since: 0 })).status, 401);
   const d = await j(await admin('GET', '/api/admin/devices'));
-  assert.equal(d.devices.length, 3);
+  assert.equal(d.devices.length, 4);
 });
 
 await ok('E-Mail deaktivieren sperrt alle zugehörigen Geräte sofort', async () => {
@@ -271,6 +319,15 @@ await ok('Paginierung: mehr als 500 Zeilen', async () => {
     since = r.cursor;
   }
   for (let i = 0; i < 700; i++) assert.ok(got.has(`aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0')}`), 'fehlt ' + i);
+});
+
+await ok('Admin kann alle zentralen Eintraege nur mit exaktem Bestaetigungstext loeschen', async () => {
+  let r = await admin('POST', '/api/admin/entries/delete-all', { confirmText: 'DELETE ALL' });
+  assert.equal(r.status, 403);
+  r = await admin('POST', '/api/admin/entries/delete-all', { confirmText: 'ALLE EINTRÄGE LÖSCHEN' });
+  assert.equal(r.status, 200);
+  const active = await env.DB.prepare('SELECT COUNT(*) AS n FROM entries WHERE deleted = 0').first();
+  assert.equal(active.n, 0);
 });
 
 await ok('logout loescht Cookie', async () => {

@@ -32,6 +32,14 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
+          if (vm.testMode) {
+            Text(
+                "测试阶段 · TESTMODUS：本设备数据仅保存在本机，不会同步到中央数据库。",
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.error).padding(10.dp),
+                color = MaterialTheme.colorScheme.onError,
+                style = MaterialTheme.typography.labelLarge,
+            )
+          }
           if (vm.editingId != null && vm.route is Route.Form) {
             Text(
                 "Eintrag wird bearbeitet – Änderungen werden vermerkt. · 正在修改已有记录，修改会被标注。",

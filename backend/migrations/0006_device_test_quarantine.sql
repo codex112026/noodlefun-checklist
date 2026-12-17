@@ -1,0 +1,1 @@
+ALTER TABLE devices ADD COLUMN test_mode_quarantine INTEGER NOT NULL DEFAULT 0;

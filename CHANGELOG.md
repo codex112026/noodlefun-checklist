@@ -47,3 +47,22 @@
 - 后端同步接口按邮箱权限过滤表格数据，并拒绝无填写/修改权限的新增或修改请求。
 - App 同步并本地缓存权限；导航、表格入口、提交和修改入口按权限拦截。
 - 新增 D1 migration 0003_email_permissions.sql。
+
+
+## V23 – 邮箱测试阶段隔离
+
+- 后台邮箱权限增加「测试阶段」开关，同邮箱全部设备统一生效。
+- 测试阶段的设备同步接口不上传或下载中央检查记录/列表；签名与 PDF 归档上传也被后端拒绝。
+- App 全局显示测试阶段提示，移除员工端「删除全部记录」按钮。
+- 退出测试阶段必须输入完整邮箱地址，前端和后端均进行区分大小写的精确验证。
+- 退出后的首轮同步进入隔离缓冲，避免测试期间的本地数据被误上传；测试期间改动保留在本机，不自动转入正式数据库。
+- 后台记录页面保留管理员专用的「删除全部记录」功能，并要求输入固定确认短语及二次确认。
+- 新增 D1 migrations 0005/0006。
+
+## V24 – sichere Testmodus-Quarantäne
+- Testmodus-Ende verwendet jetzt einen persistenten Quarantäne-Handshake pro Gerät.
+- Server ignoriert sämtliche normalen Sync-Payloads, solange Quarantäne aktiv ist.
+- Quarantäne wird nur durch eine separate, leere Bestätigungsanfrage aufgehoben.
+- Android bricht einen laufenden Mehrfach-Batch-Sync sofort ab, sobald Quarantäne erkannt wird.
+- Testzeitraum-Daten bleiben lokal markiert und werden nicht in spätere Upload-Batches übernommen.
+- Backend-Regressionstests decken wiederholte Batches, unzulässige Ack-Payloads und explizite Freigabe ab.

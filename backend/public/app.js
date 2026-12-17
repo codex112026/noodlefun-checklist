@@ -189,6 +189,8 @@ async function viewEntries() {
   const month = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
   $('#view').innerHTML = `
     <h2>Einträge · 记录</h2>
+    <div class="actions"><button class="danger" id="deleteAllEntries">Alle Einträge löschen · 删除全部记录（管理员）</button></div>
+    <p class="muted">仅管理员可执行。操作会影响中央数据库中的全部检查记录，并同步到设备。</p>
     <div class="bar">
       <div><label>Formular · 表格</label>
         <select id="fForm"><option value="">Alle · 全部</option>${FORMS.map((f) => `<option value="${f.id}">${esc(f.de)} · ${esc(f.zh)}</option>`).join('')}</select></div>
@@ -223,6 +225,13 @@ async function viewEntries() {
       });
     }));
   };
+  $('#deleteAllEntries').addEventListener('click', async () => {
+    const typed = prompt('危险操作：删除中央数据库全部检查记录。请输入：ALLE EINTRÄGE LÖSCHEN');
+    if (typed !== 'ALLE EINTRÄGE LÖSCHEN') { if (typed !== null) alert('确认文字不一致，未执行删除。'); return; }
+    if (!confirm('最后确认：将删除中央数据库中的全部检查记录，并同步到设备。此操作不可轻易撤销。')) return;
+    try { const r = await api('/api/admin/entries/delete-all', { method: 'POST', body: { confirmText: typed } }); alert(`已标记删除 ${r.deleted} 条记录。`); load(); }
+    catch (e) { alert(e.message); }
+  });
   $('#fLoad').addEventListener('click', () => load().catch((e) => { $('#entriesOut').innerHTML = `<span class="err">${esc(e.message)}</span>`; }));
   load().catch((e) => { $('#entriesOut').innerHTML = `<span class="err">${esc(e.message)}</span>`; });
 }
@@ -361,7 +370,7 @@ async function viewEmails() {
       <p class="muted">App 输入邮箱必须与这里完全一致，区分大小写，自动去除前后空格。</p>
     </section>
     <div class="email-list">${emails.map((e) => { const forms = JSON.parse(e.visible_forms || '[]'); return `
-      <section class="email-card">
+      <section class="email-card" data-test-mode="${e.test_mode ? 1 : 0}">
         <div class="email-card-head"><div class="email-identity"><strong>${esc(e.email)}</strong><span class="muted">${e.device_count} 台设备</span></div><span class="status-pill ${e.active ? 'is-active' : 'is-off'}">${e.active ? 'Aktiv · 已启用' : 'Deaktiviert · 已停用'}</span></div>
         <div class="email-actions">${e.active ? `<button class="danger" data-email-off="${encodeURIComponent(e.email)}">Deaktivieren · 停用</button>` : `<button class="ghost" data-email-on="${encodeURIComponent(e.email)}">Aktivieren · 启用</button>`}<button class="danger" data-email-del="${encodeURIComponent(e.email)}">Löschen · 删除</button></div>
         <div class="permissions-panel"><div class="section-title"><strong>权限设置 · Berechtigungen</strong><span class="muted">同邮箱设备统一生效</span></div>
@@ -370,6 +379,7 @@ async function viewEmails() {
             <label class="permission-option"><input type="checkbox" data-perm="can_fill" ${e.can_fill ? 'checked' : ''}><span><b>填写新记录</b><small>Neue Einträge</small></span></label>
             <label class="permission-option"><input type="checkbox" data-perm="can_edit" ${e.can_edit ? 'checked' : ''}><span><b>修改已有记录</b><small>Einträge bearbeiten</small></span></label>
             <label class="permission-option"><input type="checkbox" data-perm="can_manage_forms" ${e.can_manage_forms ? 'checked' : ''}><span><b>本表设置</b><small>Formular-Einstellungen · 管理本表项目及设置</small></span></label>
+            <label class="permission-option test-mode-option"><input type="checkbox" data-test-mode ${e.test_mode ? 'checked' : ''}><span><b>测试阶段 · Testmodus</b><small>该邮箱所有设备只在本地测试，不读写中央共享数据</small></span></label>
           </div>
           <p class="permission-note">有查看权限时，默认允许 PDF 导出、发送和保存到本地。</p>
           <div class="form-permissions"><div class="section-title"><strong>可见表格 · Sichtbare Formulare</strong><span class="muted">勾选允许显示的表格</span></div><div class="form-grid">${FORMS.map(f => `<label class="form-option"><input type="checkbox" data-form="${f.id}" ${forms.includes(f.id) ? 'checked' : ''}><span>${esc(f.de)}<small>${esc(f.zh)}</small></span></label>`).join('')}</div></div>
@@ -389,15 +399,33 @@ async function viewEmails() {
     const email = decodeURIComponent(b.dataset.emailDel); if (!confirm(`E-Mail ${email} löschen? Zugehörige Geräte werden gesperrt. · 确定删除并停用关联设备？`)) return;
     await api(`/api/admin/emails/${encodeURIComponent(email)}`, { method: 'DELETE' }); viewEmails();
   }));
+  document.querySelectorAll('[data-test-mode]').forEach((cb) => cb.addEventListener('change', () => {
+    const card = cb.closest('.email-card');
+    const email = card.querySelector('.email-identity strong').textContent.trim();
+    if (!cb.checked && card.dataset.testMode === '1') {
+      const typed = prompt(`结束测试阶段需要完整输入邮箱地址：\n${email}`);
+      if (typed !== email) {
+        cb.checked = true;
+        card.dataset.confirmEmail = '';
+        alert('邮箱不完全一致，测试阶段保持开启。· E-Mail stimmt nicht exakt überein.');
+        return;
+      }
+      card.dataset.confirmEmail = typed;
+    } else if (cb.checked) {
+      card.dataset.confirmEmail = '';
+    }
+  }));
   document.querySelectorAll('[data-save-perms]').forEach((b) => b.addEventListener('click', async () => {
     const card = b.closest('.email-card');
     const canView = !!card.querySelector('[data-perm="can_view"]').checked;
     const canFill = !!card.querySelector('[data-perm="can_fill"]').checked;
     const canEdit = !!card.querySelector('[data-perm="can_edit"]').checked;
     const canManageForms = !!card.querySelector('[data-perm="can_manage_forms"]').checked;
+    const testMode = !!card.querySelector('[data-test-mode]').checked;
+    const confirmEmail = card.dataset.confirmEmail || '';
     const visibleForms = [...card.querySelectorAll('[data-form]:checked')].map(x => x.dataset.form);
     b.disabled = true; b.textContent = 'Speichern… · 保存中';
-    try { await api(`/api/admin/emails/${b.dataset.savePerms}/permissions`, { method: 'POST', body: { canView, canFill, canEdit, canManageForms, visibleForms } }); viewEmails(); }
+    try { await api(`/api/admin/emails/${b.dataset.savePerms}/permissions`, { method: 'POST', body: { canView, canFill, canEdit, canManageForms, visibleForms, testMode, confirmEmail } }); viewEmails(); }
     catch (e) { b.disabled = false; b.textContent = '保存权限 · Rechte speichern'; alert(e.message); }
   }));
 }

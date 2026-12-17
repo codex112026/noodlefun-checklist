@@ -1,0 +1,1 @@
+ALTER TABLE authorized_emails ADD COLUMN test_mode INTEGER NOT NULL DEFAULT 0;

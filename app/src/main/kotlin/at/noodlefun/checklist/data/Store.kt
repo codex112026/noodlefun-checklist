@@ -81,14 +81,6 @@ class Store(context: Context) {
 
     fun signatureFile(entryId: String): File? = File(sigDir, "$entryId.png").takeIf { it.exists() }
 
-    /** Nur fuer Tests: loescht alle Eintraege und Unterschriften (Listen bleiben). */
-    @Synchronized
-    fun deleteAllEntries() {
-        val now = System.currentTimeMillis()
-        sigDir.listFiles()?.forEach { it.delete() }
-        commitEntries(allEntries.map { if (it.deleted) it else it.copy(deleted = true, updatedAt = maxOf(now, it.updatedAt + 1)) })
-        onChange?.invoke()
-    }
 
     private fun commitEntries(list: List<Entry>) {
         allEntries = list
@@ -168,6 +160,56 @@ class Store(context: Context) {
         get() = prefs.getStringSet("hiddenModules", emptySet()) ?: emptySet()
         set(v) { prefs.edit().putStringSet("hiddenModules", HashSet(v)).apply() }
 
+    /** Datensaetze, die waehrend eines lokalen Testmodus entstanden/geaendert wurden, duerfen nie spaeter hochgeladen werden. */
+    private var localOnlyEntryIds: Set<String>
+        get() = prefs.getStringSet("localOnlyEntryIds", emptySet()) ?: emptySet()
+        set(v) { prefs.edit().putStringSet("localOnlyEntryIds", HashSet(v)).apply() }
+    private var localOnlyItemKeys: Set<String>
+        get() = prefs.getStringSet("localOnlyItemKeys", emptySet()) ?: emptySet()
+        set(v) { prefs.edit().putStringSet("localOnlyItemKeys", HashSet(v)).apply() }
+
+    private fun readVersionMap(key: String): Map<String, Long> {
+        val raw = prefs.getString(key, null) ?: return emptyMap()
+        return try {
+            val o = JSONObject(raw); buildMap { for (k in o.keys()) put(k, o.getLong(k)) }
+        } catch (_: Exception) { emptyMap() }
+    }
+
+    private fun writeVersionMap(key: String, map: Map<String, Long>) {
+        val o = JSONObject(); map.forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString(key, o.toString()).apply()
+    }
+
+    fun freezePendingLocalData() {
+        localOnlyEntryIds = localOnlyEntryIds + allEntries.filter { it.updatedAt > lastPush }.map { it.id }
+        localOnlyItemKeys = localOnlyItemKeys + _lists.value.flatMap { (key, items) -> items.filter { it.updatedAt > lastPush }.map { "$key:${it.id}" } }
+    }
+
+    fun beginTestMode() {
+        freezePendingLocalData()
+        writeVersionMap("testBaselineEntries", allEntries.associate { it.id to it.updatedAt })
+        writeVersionMap("testBaselineItems", _lists.value.flatMap { (key, items) -> items.map { "$key:${it.id}" to it.updatedAt } }.toMap())
+    }
+
+    fun finishTestMode() {
+        val baseEntries = readVersionMap("testBaselineEntries")
+        val baseItems = readVersionMap("testBaselineItems")
+        localOnlyEntryIds = localOnlyEntryIds + allEntries.filter { baseEntries[it.id] == null || it.updatedAt != baseEntries[it.id] }.map { it.id }
+        localOnlyItemKeys = localOnlyItemKeys + _lists.value.flatMap { (key, items) -> items.filter { baseItems["$key:${it.id}"] == null || it.updatedAt != baseItems["$key:${it.id}"] }.map { "$key:${it.id}" } }
+        prefs.edit().remove("testBaselineEntries").remove("testBaselineItems").apply()
+    }
+
+    fun isLocalOnlyEntry(id: String): Boolean = id in localOnlyEntryIds
+
+    var permissionTestMode: Boolean
+        get() = prefs.getBoolean("permissionTestMode", false)
+        set(v) { prefs.edit().putBoolean("permissionTestMode", v).apply() }
+
+    /** Persisted two-step handshake: never resume normal sync until server quarantine is explicitly released. */
+    var pendingTestQuarantineAck: Boolean
+        get() = prefs.getBoolean("pendingTestQuarantineAck", false)
+        set(v) { prefs.edit().putBoolean("pendingTestQuarantineAck", v).apply() }
+
     var permissionCanView: Boolean
         get() = prefs.getBoolean("permissionCanView", true)
         set(v) { prefs.edit().putBoolean("permissionCanView", v).apply() }
@@ -194,11 +236,11 @@ class Store(context: Context) {
 
     @Synchronized
     fun entriesToPush(since: Long): List<Entry> =
-        allEntries.filter { since == 0L || it.updatedAt > since }
+        allEntries.filter { it.id !in localOnlyEntryIds && (since == 0L || it.updatedAt > since) }
 
     @Synchronized
     fun itemsToPush(since: Long): List<Pair<String, ManagedItem>> =
-        _lists.value.flatMap { (key, items) -> items.filter { since == 0L || it.updatedAt > since }.map { key to it } }
+        _lists.value.flatMap { (key, items) -> items.filter { "$key:${it.id}" !in localOnlyItemKeys && (since == 0L || it.updatedAt > since) }.map { key to it } }
 
     @Synchronized
     fun applyRemoteEntries(remote: List<Entry>) {

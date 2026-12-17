@@ -80,6 +80,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val syncManager = SyncManager(application, store)
     var paired: Boolean by mutableStateOf(store.syncConfigured)
         private set
+    var testMode: Boolean by mutableStateOf(store.permissionTestMode)
+        private set
     var syncBusy by mutableStateOf(false)
         private set
     var syncStatus by mutableStateOf("")
@@ -127,6 +129,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (!store.syncConfigured) paired = false
             syncStatus = "Fehler: " + (e.message ?: e.javaClass.simpleName)
         } finally {
+            testMode = store.permissionTestMode
             syncBusy = false
         }
     }
@@ -143,6 +146,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 syncStatus = "Fehler: " + (e.message ?: e.javaClass.simpleName)
             } finally {
+                testMode = store.permissionTestMode
                 syncBusy = false
             }
             if (paired) runSync()
@@ -254,7 +258,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         Toast.makeText(getApplication<Application>(), msg, Toast.LENGTH_LONG).show()
     }
 
-    fun deleteAllEntries() = store.deleteAllEntries()
 
     // ---------- PDF ----------
 

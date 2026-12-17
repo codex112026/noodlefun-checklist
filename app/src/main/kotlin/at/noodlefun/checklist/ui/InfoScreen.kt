@@ -1,17 +1,11 @@
 package at.noodlefun.checklist.ui
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.noodlefun.checklist.BuildConfig
 import at.noodlefun.checklist.update.Phase
@@ -23,11 +17,13 @@ import java.util.Locale
 @Composable
 fun InfoScreen(vm: AppViewModel, state: UpdateUiState, onCheck: () -> Unit) {
     val entries by vm.entries.collectAsStateWithLifecycle()
-    var confirmDelete by remember { mutableStateOf(false) }
-
     FormScreen("Info · 信息", "", onBack = vm::back) {
-        Text("NF Checkliste")
+        Text("NF 检查表")
         Text("Alser Straße 19/5, 1080 Wien")
+        if (vm.testMode) {
+            Text("测试阶段 · TESTMODUS", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleLarge)
+            Text("此邮箱下的设备处于隔离测试状态。新增、修改和删除仅保存在本机，不会读取或写入中央共享数据库。退出测试阶段后，测试期间产生的数据仍保留在本机，但不会自动上传。", style = MaterialTheme.typography.bodyMedium)
+        }
         HorizontalDivider()
         Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         Text(statusText(state))
@@ -36,30 +32,14 @@ fun InfoScreen(vm: AppViewModel, state: UpdateUiState, onCheck: () -> Unit) {
         HorizontalDivider()
         Text("Gespeicherte Einträge: ${entries.size} · 已保存记录：${entries.size}")
         Text(
-            "Die Daten liegen auf diesem Gerät; ist es mit dem Backend gekoppelt (Einstellungen → Synchronisierung), werden sie dort ebenfalls gesichert – und beim Löschen auch dort gelöscht. · 数据保存在本机；若已连接网页后台，则同时同步备份到后台，删除时后台也会删除。",
+            if (vm.testMode)
+                "测试阶段的数据仅保存在本机，不会同步到中央数据库。"
+            else
+                "数据保存在本机；若已连接后台，正式记录会按照邮箱权限同步到全店中央数据库。",
             style = MaterialTheme.typography.bodySmall,
         )
-        Button(
-            onClick = { confirmDelete = true },
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-            enabled = entries.isNotEmpty(),
-        ) { Text("Alle Einträge löschen (nur Test) · 删除全部记录（仅测试）") }
     }
 
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Wirklich alle Einträge löschen? · 确定删除全部记录？") },
-            text = { Text("Das kann nicht rückgängig gemacht werden. Echte HACCP-Aufzeichnungen dürfen nicht gelöscht werden. · 无法恢复。真实的HACCP记录不应删除。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.deleteAllEntries()
-                    confirmDelete = false
-                }) { Text("Löschen · 删除", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen · 取消") } },
-        )
-    }
 }
 
 private fun statusText(s: UpdateUiState): String = when (s.phase) {

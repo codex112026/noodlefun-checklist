@@ -131,13 +131,14 @@ async function authDevice(request, env) {
   const m = (request.headers.get('authorization') || '').match(/^Bearer\s+([0-9a-f]{64})$/i);
   if (!m) return null;
   const hash = await sha256Hex(m[1].toLowerCase());
-  const row = await env.DB.prepare('SELECT d.id, d.name, d.last_seen, d.email, a.can_view, a.can_fill, a.can_edit, a.can_manage_forms, a.visible_forms FROM devices d INNER JOIN authorized_emails a ON a.email = d.email AND a.active = 1 WHERE d.token_hash = ? AND d.revoked = 0').bind(hash).first();
+  const row = await env.DB.prepare('SELECT d.id, d.name, d.last_seen, d.email, d.test_mode_quarantine, a.can_view, a.can_fill, a.can_edit, a.can_manage_forms, a.test_mode, a.visible_forms FROM devices d INNER JOIN authorized_emails a ON a.email = d.email AND a.active = 1 WHERE d.token_hash = ? AND d.revoked = 0').bind(hash).first();
   if (!row) return null;
   const now = Date.now();
-  if (!row.last_seen || now - row.last_seen > 60_000) {
+  if (!row.test_mode && !row.test_mode_quarantine && (!row.last_seen || now - row.last_seen > 60_000)) {
     await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').bind(now, row.id).run();
   }
-  row.permissions = { canView: !!row.can_view, canFill: !!row.can_fill, canEdit: !!row.can_edit, canManageForms: !!row.can_manage_forms, visibleForms: JSON.parse(row.visible_forms || '[]'), canExport: !!row.can_view };
+  row.testModeQuarantine = !!row.test_mode_quarantine;
+  row.permissions = { canView: !!row.can_view, canFill: !!row.can_fill, canEdit: !!row.can_edit, canManageForms: !!row.can_manage_forms, testMode: !!row.test_mode, visibleForms: JSON.parse(row.visible_forms || '[]'), canExport: !!row.can_view };
   return row;
 }
 
@@ -165,10 +166,10 @@ async function activateDevice(request, env) {
   await clearFailures(env, key);
   const token = randomHex(32);
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO devices (id, name, token_hash, created_at, email) VALUES (?, ?, ?, ?, ?)')
-    .bind(id, name, await sha256Hex(token), Date.now(), email).run();
-  const permissionRow = await env.DB.prepare('SELECT can_view, can_fill, can_edit, can_manage_forms, visible_forms FROM authorized_emails WHERE email = ?').bind(email).first();
-  return json({ token, deviceId: id, permissions: { canView: !!permissionRow.can_view, canFill: !!permissionRow.can_fill, canEdit: !!permissionRow.can_edit, canManageForms: !!permissionRow.can_manage_forms, visibleForms: JSON.parse(permissionRow.visible_forms || '[]'), canExport: !!permissionRow.can_view } });
+  await env.DB.prepare('INSERT INTO devices (id, name, token_hash, created_at, email, test_mode_quarantine) VALUES (?, ?, ?, ?, ?, (SELECT test_mode FROM authorized_emails WHERE email = ?))')
+    .bind(id, name, await sha256Hex(token), Date.now(), email, email).run();
+  const permissionRow = await env.DB.prepare('SELECT can_view, can_fill, can_edit, can_manage_forms, test_mode, visible_forms FROM authorized_emails WHERE email = ?').bind(email).first();
+  return json({ token, deviceId: id, permissions: { canView: !!permissionRow.can_view, canFill: !!permissionRow.can_fill, canEdit: !!permissionRow.can_edit, canManageForms: !!permissionRow.can_manage_forms, testMode: !!permissionRow.test_mode, visibleForms: JSON.parse(permissionRow.visible_forms || '[]'), canExport: !!permissionRow.can_view } });
 }
 
 // ---------- Datenpruefung ----------
@@ -261,6 +262,23 @@ async function sync(request, env, dev) {
   const body = await readJson(request);
   const now = Date.now();
   const base = now * 1000;
+  if (dev.permissions.testMode) {
+    return json({ workspaceId: 'noodlefun-test-local', now, cursor: Number(body.since) || 0, more: false,
+      entries: [], items: [], deletedArchive: [], permissions: dev.permissions, testMode: true });
+  }
+  if (dev.testModeQuarantine) {
+    // Quarantine is sticky. A device may release it only with an explicit empty acknowledgement
+    // after the client has permanently marked all test-period changes as local-only.
+    const hasPayload = (Array.isArray(body.entries) && body.entries.length > 0) ||
+      (Array.isArray(body.items) && body.items.length > 0);
+    if (body.completeTestQuarantine === true && !hasPayload) {
+      await env.DB.prepare('UPDATE devices SET test_mode_quarantine = 0 WHERE id = ?').bind(dev.id).run();
+      return json({ workspaceId: 'noodlefun', now, cursor: Number(body.since) || 0, more: false,
+        entries: [], items: [], deletedArchive: [], permissions: dev.permissions, testMode: false, testQuarantineReleased: true });
+    }
+    return json({ workspaceId: 'noodlefun-test-quarantine', now, cursor: Number(body.since) || 0, more: false,
+      entries: [], items: [], deletedArchive: [], permissions: dev.permissions, testMode: false, testDataQuarantined: true });
+  }
   let counter = 0;
   const since = Number(body.since) || 0;
 
@@ -320,6 +338,7 @@ async function sync(request, env, dev) {
     items: its.map(itemOut),
     deletedArchive,
     permissions: dev.permissions,
+    testMode: false,
   });
 }
 
@@ -363,7 +382,7 @@ async function adminRoutes(request, env, url, path, method) {
 
   if (path === '/api/admin/emails' && method === 'GET') {
     const rows = (await env.DB.prepare(
-      `SELECT a.email, a.active, a.created_at, a.can_view, a.can_fill, a.can_edit, a.can_manage_forms, a.visible_forms, COUNT(d.id) AS device_count
+      `SELECT a.email, a.active, a.created_at, a.can_view, a.can_fill, a.can_edit, a.can_manage_forms, a.test_mode, a.visible_forms, COUNT(d.id) AS device_count
        FROM authorized_emails a LEFT JOIN devices d ON d.email = a.email
        GROUP BY a.email ORDER BY a.created_at DESC`,
     ).all()).results;
@@ -383,8 +402,13 @@ async function adminRoutes(request, env, url, path, method) {
     const email = decodeURIComponent(m[1]).trim();
     const body = await readJson(request, 20_000);
     const forms = Array.isArray(body.visibleForms) ? [...new Set(body.visibleForms.filter((x) => FORMS.includes(x)))] : [];
-    await env.DB.prepare('UPDATE authorized_emails SET can_view = ?, can_fill = ?, can_edit = ?, can_manage_forms = ?, visible_forms = ? WHERE email = ?')
-      .bind(body.canView ? 1 : 0, body.canFill ? 1 : 0, body.canEdit ? 1 : 0, body.canManageForms ? 1 : 0, JSON.stringify(forms), email).run();
+    const current = await env.DB.prepare('SELECT test_mode FROM authorized_emails WHERE email = ?').bind(email).first();
+    if (!current) return fail(404, 'E-Mail-Adresse nicht gefunden');
+    const nextTestMode = body.testMode ? 1 : 0;
+    if (current.test_mode === 1 && nextTestMode === 0 && body.confirmEmail !== email) return fail(403, 'Zum Beenden des Testmodus muss die E-Mail-Adresse exakt eingegeben werden');
+    await env.DB.prepare('UPDATE authorized_emails SET can_view = ?, can_fill = ?, can_edit = ?, can_manage_forms = ?, visible_forms = ?, test_mode = ? WHERE email = ?')
+      .bind(body.canView ? 1 : 0, body.canFill ? 1 : 0, body.canEdit ? 1 : 0, body.canManageForms ? 1 : 0, JSON.stringify(forms), nextTestMode, email).run();
+    if (nextTestMode === 1) await env.DB.prepare('UPDATE devices SET test_mode_quarantine = 1 WHERE email = ?').bind(email).run();
     return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/admin\/emails\/(.+)\/status$/)) && method === 'POST') {
@@ -410,6 +434,17 @@ async function adminRoutes(request, env, url, path, method) {
   if ((m = path.match(/^\/api\/admin\/devices\/([0-9a-f-]{36})\/revoke$/)) && method === 'POST') {
     await env.DB.prepare('UPDATE devices SET revoked = 1 WHERE id = ?').bind(m[1]).run();
     return json({ ok: true });
+  }
+
+  if (path === '/api/admin/entries/delete-all' && method === 'POST') {
+    const body = await readJson(request, 10_000);
+    if (body.confirmText !== 'ALLE EINTRÄGE LÖSCHEN') return fail(403, 'Bestätigungstext stimmt nicht');
+    const rows = (await env.DB.prepare('SELECT id FROM entries WHERE deleted = 0').all()).results;
+    const now = Date.now(); const base = now * 1000;
+    const stmts = rows.map((r, i) => env.DB.prepare('UPDATE entries SET deleted = 1, updated_at = ?, srv_ts = ?, device = NULL WHERE id = ?').bind(now + i, base + i, r.id));
+    await runBatches(env, stmts);
+    for (const r of rows) await env.FILES.delete(`sig/${r.id}.png`);
+    return json({ ok: true, deleted: rows.length });
   }
 
   if (path === '/api/admin/entries' && method === 'GET') {
@@ -549,6 +584,7 @@ async function handleApi(request, env, url) {
     if (method === 'PUT') {
       const dev = await authDevice(request, env);
       if (!dev) return fail(401, 'Geraet nicht gekoppelt');
+      if (dev.permissions.testMode) return fail(403, 'Testmodus: Dateien werden nicht ins zentrale System hochgeladen');
       if (!dev.permissions.canFill && !dev.permissions.canEdit) return fail(403, 'Keine Berechtigung zum Schreiben');
       return putSignature(request, env, id);
     }
@@ -556,6 +592,7 @@ async function handleApi(request, env, url) {
       const dev = await authDevice(request, env);
       const ok = dev || (await hasSession(request, env));
       if (!ok) return fail(401, 'Nicht angemeldet');
+      if (dev && dev.permissions.testMode) return fail(403, 'Testmodus: zentrale Dateien sind isoliert');
       if (dev && !dev.permissions.canExport) return fail(403, 'Keine Leseberechtigung');
       return getSignature(env, id);
     }
@@ -564,6 +601,7 @@ async function handleApi(request, env, url) {
   if ((m = path.match(/^\/api\/archive\/([^/]+)$/)) && method === 'POST') {
     const dev = await authDevice(request, env);
     if (!dev) return fail(401, 'Geraet nicht gekoppelt');
+    if (dev.permissions.testMode) return fail(403, 'Testmodus: PDF-Archiv-Upload ist deaktiviert');
     if (!dev.permissions.canExport) return fail(403, 'Keine Berechtigung zum Exportieren');
     return uploadArchive(request, env, decodeURIComponent(m[1]));
   }
