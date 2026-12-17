@@ -131,13 +131,13 @@ async function authDevice(request, env) {
   const m = (request.headers.get('authorization') || '').match(/^Bearer\s+([0-9a-f]{64})$/i);
   if (!m) return null;
   const hash = await sha256Hex(m[1].toLowerCase());
-  const row = await env.DB.prepare('SELECT d.id, d.name, d.last_seen, d.email, a.can_view, a.can_fill, a.can_edit, a.visible_forms FROM devices d INNER JOIN authorized_emails a ON a.email = d.email AND a.active = 1 WHERE d.token_hash = ? AND d.revoked = 0').bind(hash).first();
+  const row = await env.DB.prepare('SELECT d.id, d.name, d.last_seen, d.email, a.can_view, a.can_fill, a.can_edit, a.can_manage_forms, a.visible_forms FROM devices d INNER JOIN authorized_emails a ON a.email = d.email AND a.active = 1 WHERE d.token_hash = ? AND d.revoked = 0').bind(hash).first();
   if (!row) return null;
   const now = Date.now();
   if (!row.last_seen || now - row.last_seen > 60_000) {
     await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').bind(now, row.id).run();
   }
-  row.permissions = { canView: !!row.can_view, canFill: !!row.can_fill, canEdit: !!row.can_edit, visibleForms: JSON.parse(row.visible_forms || '[]'), canExport: !!row.can_view };
+  row.permissions = { canView: !!row.can_view, canFill: !!row.can_fill, canEdit: !!row.can_edit, canManageForms: !!row.can_manage_forms, visibleForms: JSON.parse(row.visible_forms || '[]'), canExport: !!row.can_view };
   return row;
 }
 
@@ -167,8 +167,8 @@ async function activateDevice(request, env) {
   const id = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO devices (id, name, token_hash, created_at, email) VALUES (?, ?, ?, ?, ?)')
     .bind(id, name, await sha256Hex(token), Date.now(), email).run();
-  const permissionRow = await env.DB.prepare('SELECT can_view, can_fill, can_edit, visible_forms FROM authorized_emails WHERE email = ?').bind(email).first();
-  return json({ token, deviceId: id, permissions: { canView: !!permissionRow.can_view, canFill: !!permissionRow.can_fill, canEdit: !!permissionRow.can_edit, visibleForms: JSON.parse(permissionRow.visible_forms || '[]'), canExport: !!permissionRow.can_view } });
+  const permissionRow = await env.DB.prepare('SELECT can_view, can_fill, can_edit, can_manage_forms, visible_forms FROM authorized_emails WHERE email = ?').bind(email).first();
+  return json({ token, deviceId: id, permissions: { canView: !!permissionRow.can_view, canFill: !!permissionRow.can_fill, canEdit: !!permissionRow.can_edit, canManageForms: !!permissionRow.can_manage_forms, visibleForms: JSON.parse(permissionRow.visible_forms || '[]'), canExport: !!permissionRow.can_view } });
 }
 
 // ---------- Datenpruefung ----------
@@ -277,7 +277,7 @@ async function sync(request, env, dev) {
       stmts.push(upsertEntryStmt(env, e, base + counter++, dev.id));
     }
   }
-  if (dev.permissions.canEdit) {
+  if (dev.permissions.canManageForms) {
     for (const raw of (Array.isArray(body.items) ? body.items : []).slice(0, 500)) {
       const it = sanitizeItem(raw);
       if (it) stmts.push(upsertItemStmt(env, it, base + counter++, dev.id));
@@ -363,7 +363,7 @@ async function adminRoutes(request, env, url, path, method) {
 
   if (path === '/api/admin/emails' && method === 'GET') {
     const rows = (await env.DB.prepare(
-      `SELECT a.email, a.active, a.created_at, a.can_view, a.can_fill, a.can_edit, a.visible_forms, COUNT(d.id) AS device_count
+      `SELECT a.email, a.active, a.created_at, a.can_view, a.can_fill, a.can_edit, a.can_manage_forms, a.visible_forms, COUNT(d.id) AS device_count
        FROM authorized_emails a LEFT JOIN devices d ON d.email = a.email
        GROUP BY a.email ORDER BY a.created_at DESC`,
     ).all()).results;
@@ -383,8 +383,8 @@ async function adminRoutes(request, env, url, path, method) {
     const email = decodeURIComponent(m[1]).trim();
     const body = await readJson(request, 20_000);
     const forms = Array.isArray(body.visibleForms) ? [...new Set(body.visibleForms.filter((x) => FORMS.includes(x)))] : [];
-    await env.DB.prepare('UPDATE authorized_emails SET can_view = ?, can_fill = ?, can_edit = ?, visible_forms = ? WHERE email = ?')
-      .bind(body.canView ? 1 : 0, body.canFill ? 1 : 0, body.canEdit ? 1 : 0, JSON.stringify(forms), email).run();
+    await env.DB.prepare('UPDATE authorized_emails SET can_view = ?, can_fill = ?, can_edit = ?, can_manage_forms = ?, visible_forms = ? WHERE email = ?')
+      .bind(body.canView ? 1 : 0, body.canFill ? 1 : 0, body.canEdit ? 1 : 0, body.canManageForms ? 1 : 0, JSON.stringify(forms), email).run();
     return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/admin\/emails\/(.+)\/status$/)) && method === 'POST') {

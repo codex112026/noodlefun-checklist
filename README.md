@@ -83,3 +83,7 @@ NOODLE FUN 的 Android 检查表 app（Alser Straße 19/5, 1080 Wien）。
 ## Gemeinsamer NOODLE-FUN-Arbeitsbereich
 
 Alle autorisierten Geräte arbeiten im gemeinsamen Workspace `noodlefun`. Checklisten-Vorlagen/Listen (`items`) und ausgefüllte Prüfprotokolle (`entries`) werden zentral gespeichert und geräteübergreifend synchronisiert – unabhängig davon, welche E-Mail-Adresse ein Gerät aktiviert hat. E-Mail-Berechtigungen steuern ausschließlich, welche Formulare ein Gerät sehen bzw. ausfüllen/bearbeiten darf; sie erzeugen keine getrennten Datenbestände. Das Deaktivieren oder Löschen einer E-Mail-Adresse löscht keine gemeinsamen Prüfprotokolle oder Listen. Die optionale E-Mail-Filterung im Admin-Export dient nur zur Auswertung nach Ersteller-Gerät.
+
+
+## V15 – 本表设置权限
+后台邮箱权限新增“本表设置 / Formular-Einstellungen”。默认关闭；授权邮箱的所有设备共享此权限。数据库迁移：`0004_email_form_settings_permission.sql`。

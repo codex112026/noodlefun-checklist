@@ -177,6 +177,9 @@ class Store(context: Context) {
     var permissionCanEdit: Boolean
         get() = prefs.getBoolean("permissionCanEdit", true)
         set(v) { prefs.edit().putBoolean("permissionCanEdit", v).apply() }
+    var permissionCanManageForms: Boolean
+        get() = prefs.getBoolean("permissionCanManageForms", false)
+        set(v) { prefs.edit().putBoolean("permissionCanManageForms", v).apply() }
     var permissionVisibleForms: Set<String>
         get() = prefs.getStringSet("permissionVisibleForms", null) ?: setOf("kuehl", "wareneingang", "reinigung", "getraenke", "schaedlinge", "massnahme", "notlicht", "notlicht_jahr")
         set(v) { prefs.edit().putStringSet("permissionVisibleForms", HashSet(v)).apply() }

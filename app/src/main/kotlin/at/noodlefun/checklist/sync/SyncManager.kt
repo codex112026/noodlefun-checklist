@@ -46,6 +46,8 @@ class SyncManager(private val context: Context, private val store: Store) {
             store.permissionCanView = p.optBoolean("canView", true)
             store.permissionCanFill = p.optBoolean("canFill", true)
             store.permissionCanEdit = p.optBoolean("canEdit", true)
+                store.permissionCanManageForms = p.optBoolean("canManageForms", false)
+            store.permissionCanManageForms = p.optBoolean("canManageForms", false)
             val forms = p.optJSONArray("visibleForms")
             if (forms != null) store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
         }

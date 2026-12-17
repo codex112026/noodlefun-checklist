@@ -369,6 +369,7 @@ async function viewEmails() {
             <label class="permission-option"><input type="checkbox" data-perm="can_view" ${e.can_view ? 'checked' : ''}><span><b>查看表格</b><small>Lesen / Anzeigen</small></span></label>
             <label class="permission-option"><input type="checkbox" data-perm="can_fill" ${e.can_fill ? 'checked' : ''}><span><b>填写新记录</b><small>Neue Einträge</small></span></label>
             <label class="permission-option"><input type="checkbox" data-perm="can_edit" ${e.can_edit ? 'checked' : ''}><span><b>修改已有记录</b><small>Einträge bearbeiten</small></span></label>
+            <label class="permission-option"><input type="checkbox" data-perm="can_manage_forms" ${e.can_manage_forms ? 'checked' : ''}><span><b>本表设置</b><small>Formular-Einstellungen · 管理本表项目及设置</small></span></label>
           </div>
           <p class="permission-note">有查看权限时，默认允许 PDF 导出、发送和保存到本地。</p>
           <div class="form-permissions"><div class="section-title"><strong>可见表格 · Sichtbare Formulare</strong><span class="muted">勾选允许显示的表格</span></div><div class="form-grid">${FORMS.map(f => `<label class="form-option"><input type="checkbox" data-form="${f.id}" ${forms.includes(f.id) ? 'checked' : ''}><span>${esc(f.de)}<small>${esc(f.zh)}</small></span></label>`).join('')}</div></div>
@@ -393,9 +394,10 @@ async function viewEmails() {
     const canView = !!card.querySelector('[data-perm="can_view"]').checked;
     const canFill = !!card.querySelector('[data-perm="can_fill"]').checked;
     const canEdit = !!card.querySelector('[data-perm="can_edit"]').checked;
+    const canManageForms = !!card.querySelector('[data-perm="can_manage_forms"]').checked;
     const visibleForms = [...card.querySelectorAll('[data-form]:checked')].map(x => x.dataset.form);
     b.disabled = true; b.textContent = 'Speichern… · 保存中';
-    try { await api(`/api/admin/emails/${b.dataset.savePerms}/permissions`, { method: 'POST', body: { canView, canFill, canEdit, visibleForms } }); viewEmails(); }
+    try { await api(`/api/admin/emails/${b.dataset.savePerms}/permissions`, { method: 'POST', body: { canView, canFill, canEdit, canManageForms, visibleForms } }); viewEmails(); }
     catch (e) { b.disabled = false; b.textContent = '保存权限 · Rechte speichern'; alert(e.message); }
   }));
 }
