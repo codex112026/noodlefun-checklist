@@ -58,12 +58,12 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
                 is Route.History -> HistoryScreen(vm, r.formId)
                 is Route.Export -> ExportScreen(vm, r.moduleId)
                 is Route.Module -> ModuleHubScreen(vm, r.id)
-                is Route.ModuleSettings -> ModuleSettingsScreen(vm, r.id)
+                is Route.ModuleSettings -> if (vm.store.permissionCanManageForms) ModuleSettingsScreen(vm, r.id) else HomeScreen(vm, update, onShowUpdate = updateVm::manualCheck)
                 Route.ModuleVisibility -> ModuleVisibilityScreen(vm)
                 is Route.Archive -> ArchiveScreen(vm, r.moduleId)
                 Route.Sync -> SyncScreen(vm)
                 Route.Settings -> SettingsScreen(vm)
-                is Route.ListEdit -> ListEditScreen(vm, r.key, r.freqFilter)
+                is Route.ListEdit -> if (vm.store.permissionCanManageForms) ListEditScreen(vm, r.key, r.freqFilter) else HomeScreen(vm, update, onShowUpdate = updateVm::manualCheck)
                 Route.Info -> InfoScreen(vm, update, onCheck = updateVm::manualCheck)
             }
           }

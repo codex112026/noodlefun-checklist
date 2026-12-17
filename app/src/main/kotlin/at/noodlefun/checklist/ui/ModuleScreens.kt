@@ -112,7 +112,9 @@ fun ModuleHubScreen(vm: AppViewModel, moduleId: String) {
         )
 
         SectionTitle("Einstellungen · 设置")
-        WideTile("Einstellungen dieser Tabelle", "本表设置", Li.Settings) { vm.go(Route.ModuleSettings(module.id)) }
+        if (vm.store.permissionCanManageForms) {
+            WideTile("Einstellungen dieser Tabelle", "本表设置", Li.Settings) { vm.go(Route.ModuleSettings(module.id)) }
+        }
     }
 }
 

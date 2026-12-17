@@ -156,11 +156,13 @@ fun ReinigungScreen(vm: AppViewModel) {
 
         TaskCard(inTab, d, entries, openId) { openId = it }
 
-        OutlinedButton(
-            onClick = { vm.go(Route.ListEdit(ListKeys.CLEANING, tabKey)) },
-            modifier = Modifier.fillMaxWidth(),
-            border = BorderStroke(1.5.dp, NeutralBorder),
-        ) { Text("Reinigungsplan verwalten · 管理清洁计划") }
+        if (vm.store.permissionCanManageForms) {
+            OutlinedButton(
+                onClick = { vm.go(Route.ListEdit(ListKeys.CLEANING, tabKey)) },
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.5.dp, NeutralBorder),
+            ) { Text("Reinigungsplan verwalten · 管理清洁计划") }
+        }
 
         TextInput("Bemerkung (optional) · 备注（可选）", d["note"], { d["note"] = it }, minLines = 2)
         SubmitSection(error, label = "Alle erledigten Aufgaben speichern · 保存今日记录", icon = Li.CircleCheck) {

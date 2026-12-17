@@ -89,12 +89,14 @@ fun GetraenkeScreen(vm: AppViewModel) {
             },
             style = MaterialTheme.typography.bodyMedium,
         )
-        PillButton(
-            text = "Getränkeliste bearbeiten (hinzufügen/löschen) · 编辑饮料列表（增删）",
-            onClick = { vm.go(Route.ListEdit(ListKeys.DRINKS)) },
-            icon = Li.Pencil,
-            chevron = true,
-        )
+        if (vm.store.permissionCanManageForms) {
+            PillButton(
+                text = "Getränkeliste bearbeiten (hinzufügen/löschen) · 编辑饮料列表（增删）",
+                onClick = { vm.go(Route.ListEdit(ListKeys.DRINKS)) },
+                icon = Li.Pencil,
+                chevron = true,
+            )
+        }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tint).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
