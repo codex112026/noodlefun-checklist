@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
@@ -115,44 +116,48 @@ fun ReinigungScreen(vm: AppViewModel) {
             }
         }
 
-        // Fortschritt
+        // Fortschritt und Sammelaktion bleiben bewusst in einer gemeinsamen Zeile.
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tint).padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column {
-                Text(tab.progressZh, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text(tab.progressDe, style = MaterialTheme.typography.bodySmall)
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Tint).padding(horizontal = 10.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(tab.progressZh, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(tab.progressDe, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    LinearProgressIndicator(
+                        progress = { if (inTab.isEmpty()) 0f else doneCount.toFloat() / inTab.size },
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp).height(8.dp).clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color(0xFFD9D4D2),
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("$doneCount / ${inTab.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1)
+                    Text("$percent%", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                }
             }
-            Text(
-                "$doneCount / ${inTab.size}",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-            )
-            LinearProgressIndicator(
-                progress = { if (inTab.isEmpty()) 0f else doneCount.toFloat() / inTab.size },
-                modifier = Modifier.weight(1f).height(10.dp).clip(CircleShape),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = Color(0xFFD9D4D2),
-            )
-            Text("$percent%", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        }
-
-        if (inTab.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (inTab.isNotEmpty()) {
                 OutlinedButton(
                     onClick = { for (t in inTab) d["c.${t.id}"] = if (allChecked) "" else "1" },
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                ) { Text(if (allChecked) "Alle abwählen · 取消全选" else "Alle erledigt ✓ · 一键完成") }
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.widthIn(min = 112.dp),
+                ) {
+                    Text(if (allChecked) "Alle\nabwählen" else "Alle erledigt ✓\n一键完成", textAlign = TextAlign.Center, lineHeight = 16.sp, fontSize = 12.sp)
+                }
             }
         }
 
         TaskCard(inTab, d, entries, openId) { openId = it }
 
         OutlinedButton(
-            onClick = { vm.go(Route.ListEdit(ListKeys.CLEANING)) },
+            onClick = { vm.go(Route.ListEdit(ListKeys.CLEANING, tabKey)) },
             modifier = Modifier.fillMaxWidth(),
             border = BorderStroke(1.5.dp, NeutralBorder),
         ) { Text("Reinigungsplan verwalten · 管理清洁计划") }

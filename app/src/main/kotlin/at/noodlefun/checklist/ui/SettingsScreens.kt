@@ -103,7 +103,7 @@ fun SettingsScreen(vm: AppViewModel) {
 }
 
 @Composable
-fun ListEditScreen(vm: AppViewModel, key: String) {
+fun ListEditScreen(vm: AppViewModel, key: String, freqFilter: String? = null) {
     val lists by vm.lists.collectAsStateWithLifecycle()
     val items = lists[key].orEmpty().filter { it.attr("deleted") != "1" }
     val spec = remember(key) { specOf(key) }
@@ -115,11 +115,15 @@ fun ListEditScreen(vm: AppViewModel, key: String) {
                 "Jede Häufigkeit wird getrennt verwaltet. In der täglichen Kontrolle erscheinen nur Aufgaben des ausgewählten Zeitraums. · 每个周期独立管理；日常检查只显示所选周期的项目。",
                 style = MaterialTheme.typography.bodySmall,
             )
-            val groups = listOf(
+            val allGroups = listOf(
                 "täglich" to "Tägliche Reinigung · 每日清洁计划",
                 "wöchentlich" to "Wöchentliche Reinigung · 每周清洁计划",
                 "monatlich" to "Monatliche Reinigung · 每月清洁计划",
             )
+            // Globale Tabelleneinstellungen zeigen alle Perioden; der Schnellzugriff
+            // aus einem Perioden-Tab bearbeitet ausschließlich diese eine Periode.
+            val groups = if (freqFilter == null) allGroups
+                else allGroups.filter { it.first == freqFilter }
             fun groupOf(freq: String): String = when {
                 freq == "täglich" -> "täglich"
                 freq == "wöchentlich" -> "wöchentlich"
@@ -151,7 +155,7 @@ fun ListEditScreen(vm: AppViewModel, key: String) {
                 }
             }
             val unassigned = items.filter { groupOf(it.attr("freq")) == "" }
-            if (unassigned.isNotEmpty()) {
+            if (freqFilter == null && unassigned.isNotEmpty()) {
                 SectionTitle("Weitere / nicht zugeordnet · 其他/未分类")
                 Text("Diese Aufgaben erscheinen nicht in den täglichen, wöchentlichen oder monatlichen Prüfungen, bis eine Häufigkeit festgelegt ist. · 设置频率前，这些项目不会出现在周期检查中。", style = MaterialTheme.typography.bodySmall)
                 for (itm in unassigned) {

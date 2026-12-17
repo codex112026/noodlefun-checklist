@@ -57,7 +57,7 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
                 is Route.Archive -> ArchiveScreen(vm, r.moduleId)
                 Route.Sync -> SyncScreen(vm)
                 Route.Settings -> SettingsScreen(vm)
-                is Route.ListEdit -> ListEditScreen(vm, r.key)
+                is Route.ListEdit -> ListEditScreen(vm, r.key, r.freqFilter)
                 Route.Info -> InfoScreen(vm, update, onCheck = updateVm::manualCheck)
             }
           }

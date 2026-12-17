@@ -37,7 +37,7 @@ sealed interface Route {
     data class ModuleSettings(val id: String) : Route
     data object ModuleVisibility : Route
     data object Settings : Route
-    data class ListEdit(val key: String) : Route
+    data class ListEdit(val key: String, val freqFilter: String? = null) : Route
     data object Info : Route
     data class Archive(val moduleId: String? = null) : Route
     data object Sync : Route
