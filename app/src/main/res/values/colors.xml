@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Markenrot aus dem Logo (Nooldefun.ai) -->
-    <color name="ic_launcher_background">#AA0D0C</color>
+    <color name="ic_launcher_background">#D10A16</color>
 </resources>
