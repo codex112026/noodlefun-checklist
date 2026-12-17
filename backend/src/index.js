@@ -413,17 +413,15 @@ async function adminRoutes(request, env, url, path, method) {
 
   if (path === '/api/admin/entries' && method === 'GET') {
     const form = url.searchParams.get('form');
+    const email = url.searchParams.get('email');
     const from = Number(url.searchParams.get('from')) || 0;
     const to = Number(url.searchParams.get('to')) || 9_999_999_999_999;
     const limit = Math.min(Number(url.searchParams.get('limit')) || 300, 1000);
     const binds = [from, to];
-    let sql = 'SELECT id, form, t, name, v, updated_at, deleted, has_sig FROM entries WHERE deleted = 0 AND t >= ? AND t < ?';
-    if (form && FORMS.includes(form)) {
-      sql += ' AND form = ?';
-      binds.push(form);
-    }
-    sql += ' ORDER BY t DESC LIMIT ?';
-    binds.push(limit);
+    let sql = 'SELECT e.id, e.form, e.t, e.name, e.v, e.updated_at, e.deleted, e.has_sig FROM entries e WHERE e.deleted = 0 AND e.t >= ? AND e.t < ?';
+    if (form && FORMS.includes(form)) { sql += ' AND e.form = ?'; binds.push(form); }
+    if (email) { sql += ' AND e.device IN (SELECT id FROM devices WHERE email = ?)'; binds.push(email); }
+    sql += ' ORDER BY e.t DESC LIMIT ?'; binds.push(limit);
     const rows = (await env.DB.prepare(sql).bind(...binds).all()).results;
     return json({ entries: rows.map(entryOut) });
   }

@@ -45,3 +45,7 @@ E-Mail-Adressen werden nach Entfernen äußerer Leerzeichen exakt und **case-sen
 
 ## Tests lokal
 `cd backend && node --no-warnings test/run.mjs` (Node 22). Prüft Login, Kopplung, Abgleich, Konflikte, Löschungen, Archiv, Sperre.
+
+
+## PDF-Export (Admin)
+Die Verwaltung enthält einen PDF-Export mit Filter nach E-Mail-Adresse, Formular und Datumsbereich. Die Ausgabe erfolgt über den Browser-Druckdialog (als PDF speichern oder drucken). Administrator-Exporte sind nicht durch Geräteberechtigungen eingeschränkt.

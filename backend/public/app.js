@@ -277,6 +277,46 @@ function archiveTitle(name) {
   return `${months[Number(m[2]) - 1]} ${m[1]} – ${f ? f.de : m[3]}`;
 }
 
+async function viewExport() {
+  const { emails } = await api('/api/admin/emails');
+  const now = new Date();
+  const fromDefault = `${now.getFullYear()}-${pad(now.getMonth()+1)}-01`;
+  const toDefault = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+  $('#view').innerHTML = `
+    <h2>PDF-Export · PDF导出中心</h2>
+    <p class="muted">管理员可跨越设备权限导出记录。可按邮箱、表格和日期筛选；导出后可保存 PDF 或打印。· 管理员可以导出所有邮箱的数据，不受员工设备权限限制。</p>
+    <div class="card">
+      <div class="bar"><div><label>E-Mail · 邮箱</label><select id="xEmail"><option value="">Alle E-Mails · 全部邮箱</option>${emails.map(e=>`<option value="${esc(e.email)}">${esc(e.email)}</option>`).join('')}</select></div>
+      <div><label>Formular · 表格</label><select id="xForm"><option value="">Alle Formulare · 全部表格</option>${FORMS.map(f=>`<option value="${f.id}">${esc(f.de)} · ${esc(f.zh)}</option>`).join('')}</select></div>
+      <div><label>Von · 开始日期</label><input id="xFrom" type="date" value="${fromDefault}"></div><div><label>Bis · 结束日期</label><input id="xTo" type="date" value="${toDefault}"></div>
+      <button class="primary" id="xPreview">Vorschau · 预览记录</button></div><div id="xOut" class="muted">Bitte Filter wählen und Vorschau laden. · 请选择条件并加载预览。</div>
+    </div>`;
+  $('#xPreview').addEventListener('click', async () => {
+    const from = new Date($('#xFrom').value+'T00:00:00').getTime();
+    const toDate = new Date($('#xTo').value+'T00:00:00'); toDate.setDate(toDate.getDate()+1);
+    if (!Number.isFinite(from) || !$('#xTo').value || toDate.getTime() <= from) { $('#xOut').innerHTML='<span class="err">Bitte einen gültigen Zeitraum wählen. · 日期范围无效。</span>'; return; }
+    const q = new URLSearchParams({from:String(from),to:String(toDate.getTime()),limit:'1000'});
+    if ($('#xEmail').value) q.set('email',$('#xEmail').value);
+    if ($('#xForm').value) q.set('form',$('#xForm').value);
+    $('#xOut').textContent='Laden…';
+    try {
+      await loadItems(); const {entries}=await api('/api/admin/entries?'+q.toString());
+      state.exportEntries=entries;
+      $('#xOut').innerHTML=`<div class="bar"><strong>${entries.length} Einträge · 条记录</strong><button class="primary" id="xPdf" ${entries.length?'':'disabled'}>PDF speichern / Drucken · 导出PDF</button></div>`+
+        (entries.length?`<table><thead><tr><th>Datum</th><th>Formular</th><th>Name</th></tr></thead><tbody>${entries.map(e=>`<tr><td>${fmtDT(e.t)}</td><td>${esc(FORM_BY_ID[e.form]?.de||e.form)}</td><td>${esc(e.name)}</td></tr>`).join('')}</tbody></table>`:'Keine Einträge im Zeitraum. · 此日期范围没有记录。');
+      $('#xPdf')?.addEventListener('click',()=>printEntries(state.exportEntries));
+    } catch(e) { $('#xOut').innerHTML=`<span class="err">${esc(e.message)}</span>`; }
+  });
+}
+
+function printEntries(entries) {
+  const title='NOODLE FUN – Checklistenbericht';
+  const blocks=entries.map(e=>`<article><h2>${esc(FORM_BY_ID[e.form]?.de||e.form)}</h2><p><b>Datum:</b> ${esc(fmtDT(e.t))} &nbsp; <b>Name:</b> ${esc(e.name)}</p><ul>${describe(e).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></article>`).join('');
+  const w=window.open('','_blank'); if(!w){alert('Bitte Pop-ups für diese Seite erlauben.');return;}
+  w.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${title}</title><style>@page{size:A4;margin:16mm}body{font:12px Arial,sans-serif;color:#111}h1{font-size:20px;border-bottom:2px solid #222;padding-bottom:8px}h2{font-size:15px;margin-bottom:5px}article{break-inside:avoid;border-bottom:1px solid #bbb;padding:8px 0}p{font-size:11px}li{margin:3px 0}.meta{color:#555;font-size:10px}@media print{button{display:none}}</style></head><body><h1>${title}</h1><p class="meta">Erstellt: ${esc(fmtDT(Date.now()))} · ${entries.length} Einträge</p>${blocks}<script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+
 async function viewArchive() {
   const { files } = await api('/api/admin/archive');
   $('#view').innerHTML = `
@@ -359,7 +399,7 @@ async function viewDevices() {
   }));
 }
 
-const VIEWS = { entries: viewEntries, lists: viewLists, archive: viewArchive, emails: viewEmails, devices: viewDevices };
+const VIEWS = { entries: viewEntries, lists: viewLists, archive: viewArchive, export: viewExport, emails: viewEmails, devices: viewDevices };
 
 function openTab(tab) {
   state.tab = tab;
