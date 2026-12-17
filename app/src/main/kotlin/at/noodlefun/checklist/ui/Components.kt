@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -292,6 +293,7 @@ class Tile(
     val zh: String,
     val icon: String,
     val corner: String? = null,
+    val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -303,7 +305,8 @@ private fun ActionTile(t: Tile, modifier: Modifier) {
             .clip(shape)
             .background(CardBody)
             .border(1.dp, TintBorder, shape)
-            .clickable(onClick = t.onClick),
+            .alpha(if (t.enabled) 1f else 0.38f)
+            .clickable(enabled = t.enabled, onClick = t.onClick),
     ) {
         Box(Modifier.matchParentSize().mountains(TintStrong.copy(alpha = 0.6f)))
         if (t.corner != null) {

@@ -9,6 +9,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,23 +114,42 @@ fun KontrollblattScreen(vm: AppViewModel) {
 
 @Composable
 fun MassnahmeScreen(vm: AppViewModel) {
+    val entries by vm.entries.collectAsStateWithLifecycle()
+    val latestPest = entries.filter { it.formId == Forms.SCHAEDLINGE }.maxByOrNull { it.timeMillis }
+    val abnormalPoints = latestPest?.let { entry ->
+        Forms.pestPoints.filter { entry.values["p.${it.id}"] == "auffaellig" }
+    }.orEmpty()
     val d = vm.draft(Forms.MASSNAHME)
     var showSign by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val def = Forms.massnahme
     val point = Forms.pest(d["point"])
+    LaunchedEffect(abnormalPoints) {
+        if (abnormalPoints.isNotEmpty() && abnormalPoints.none { it.id == d["point"] }) {
+            d["point"] = abnormalPoints.first().id
+            d["befund"] = latestPest?.values?.get("pm.${abnormalPoints.first().id}").orEmpty()
+        }
+    }
 
     FormScreen(def.de, def.zh, onBack = vm::back, badge = true) {
         Text("Kontrollpunkt · 点位", fontWeight = FontWeight.SemiBold)
-        RadioList(
-            options = Forms.pestPoints.map { it.id to "${it.id} · ${it.position}" },
-            selected = d["point"],
-            onSelect = { d["point"] = it },
-        )
-        if (point != null) {
-            Text("Gerät: ${point.device} · Zielschädling: ${point.target}", style = MaterialTheme.typography.bodySmall)
+        if (abnormalPoints.isEmpty()) {
+            InfoNote("Im letzten Kontrollblatt wurde keine Auffälligkeit festgestellt. Das Maßnahmenblatt ist daher nicht verfügbar.\n最近一次检查没有发现异常，因此无需填写措施表。")
+        } else {
+            RadioList(
+                options = abnormalPoints.map { it.id to "${it.id} · ${it.position}" },
+                selected = d["point"].takeIf { id -> abnormalPoints.any { it.id == id } }.orEmpty(),
+                onSelect = {
+                    d["point"] = it
+                    d["befund"] = latestPest?.values?.get("pm.$it").orEmpty()
+                },
+            )
         }
-        TextInput("Feststellung / Beobachtung · 发现/观察到的情况", d["befund"], { d["befund"] = it }, minLines = 2)
+        if (abnormalPoints.isNotEmpty()) {
+            if (point != null && abnormalPoints.any { it.id == point.id }) {
+                Text("Gerät: ${point.device} · Zielschädling: ${point.target}", style = MaterialTheme.typography.bodySmall)
+            }
+            TextInput("Feststellung / Beobachtung · 发现/观察到的情况", d["befund"], { d["befund"] = it }, minLines = 2)
         TextInput("Sofortmaßnahme · 立即措施", d["sofort"], { d["sofort"] = it }, minLines = 2)
         TextInput("Weitere Maßnahmen / Ursache (optional) · 后续措施/原因（可选）", d["weitere"], { d["weitere"] = it }, minLines = 2)
         TextInput("Nachkontrolle am (TT.MM.JJJJ, optional) · 复查日期（可选）", d["nachkontrolle"], { d["nachkontrolle"] = it })
@@ -137,15 +158,16 @@ fun MassnahmeScreen(vm: AppViewModel) {
             listOf("erledigt" to "Erledigt\n已完成", "offen" to "Weitere Kontrolle\n需继续跟进"),
             d["status"], { d["status"] = it }, bad = setOf("offen"),
         )
-        SubmitSection(error) {
-            error = when {
-                d["point"].isBlank() -> "Bitte Kontrollpunkt wählen. · 请选择点位。"
-                d["befund"].isBlank() || d["sofort"].isBlank() ->
-                    "Feststellung und Sofortmaßnahme ausfüllen. · 请填写发现情况和立即措施。"
-                d["status"].isBlank() -> "Bitte Status wählen. · 请选择状态。"
-                else -> null
+            SubmitSection(error) {
+                error = when {
+                    d["point"].isBlank() || abnormalPoints.none { it.id == d["point"] } -> "Bitte einen auffälligen Kontrollpunkt wählen. · 请选择有异常的点位。"
+                    d["befund"].isBlank() || d["sofort"].isBlank() ->
+                        "Feststellung und Sofortmaßnahme ausfüllen. · 请填写发现情况和立即措施。"
+                    d["status"].isBlank() -> "Bitte Status wählen. · 请选择状态。"
+                    else -> null
+                }
+                if (error == null) showSign = true
             }
-            if (error == null) showSign = true
         }
     }
 

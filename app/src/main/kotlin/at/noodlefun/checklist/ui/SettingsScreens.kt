@@ -93,18 +93,6 @@ fun SettingsScreen(vm: AppViewModel) {
         Button(onClick = { vm.go(Route.ModuleVisibility) }, modifier = Modifier.fillMaxWidth()) {
             Text("Tabellen ein-/ausblenden · 显示/隐藏表格")
         }
-        Button(onClick = { vm.go(Route.ListEdit(ListKeys.DEVICES)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Geräte & Sollwerte · 设备与标准温度")
-        }
-        Button(onClick = { vm.go(Route.ListEdit(ListKeys.CLEANING)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Reinigungsplan (Methode/Mittel) · 清洁计划")
-        }
-        Button(onClick = { vm.go(Route.ListEdit(ListKeys.LIGHTS)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Ausgangsleuchten · 出口标志灯")
-        }
-        Button(onClick = { vm.go(Route.ListEdit(ListKeys.DRINKS)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Getränkeliste · 饮料列表")
-        }
         Button(onClick = { vm.go(Route.Sync) }, modifier = Modifier.fillMaxWidth()) {
             Text("Synchronisierung (Backend) · 同步（网页后台）")
         }

@@ -55,20 +55,22 @@ fun ExportScreen(vm: AppViewModel, moduleId: String? = null) {
         onBack = vm::back,
         scrollState = scroll,
     ) {
-        Text("Tabellen auswählen · 选择表格", fontWeight = FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { selected = formDefs.map { it.id }.toSet(); vm.clearPdf() }) { Text("Alle · 全选") }
-            OutlinedButton(onClick = { selected = emptySet(); vm.clearPdf() }) { Text("Keine · 全不选") }
-        }
-        for (f in formDefs) {
-            CheckRow(
-                checked = f.id in selected,
-                onChange = {
-                    selected = if (it) selected + f.id else selected - f.id
-                    vm.clearPdf()
-                },
-            ) {
-                Text("${f.de} · ${f.zh}")
+        if (module == null || formDefs.size > 1) {
+            Text("Tabellen auswählen · 选择表格", fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { selected = formDefs.map { it.id }.toSet(); vm.clearPdf() }) { Text("Alle · 全选") }
+                OutlinedButton(onClick = { selected = emptySet(); vm.clearPdf() }) { Text("Keine · 全不选") }
+            }
+            for (f in formDefs) {
+                CheckRow(
+                    checked = f.id in selected,
+                    onChange = {
+                        selected = if (it) selected + f.id else selected - f.id
+                        vm.clearPdf()
+                    },
+                ) {
+                    Text("${f.de} · ${f.zh}")
+                }
             }
         }
         if (selected.size > 1) {

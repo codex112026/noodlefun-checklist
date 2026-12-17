@@ -59,8 +59,29 @@ fun ModuleHubScreen(vm: AppViewModel, moduleId: String) {
             )
         } else {
             SectionTitle("Ausfüllen · 填写")
+            val latestPest = if (moduleId == "schaedlinge") {
+                entries.filter { it.formId == at.noodlefun.checklist.data.Forms.SCHAEDLINGE }
+                    .maxByOrNull { it.timeMillis }
+            } else null
+            val abnormalPestIds = latestPest?.values?.let { values ->
+                at.noodlefun.checklist.data.Forms.pestPoints
+                    .filter { values["p.${it.id}"] == "auffaellig" }
+                    .map { it.id }
+            }.orEmpty()
             val fill = module.forms.mapIndexed { i, f ->
-                Tile(f.fillDe, f.fillZh, fillIcons[i % fillIcons.size]) { vm.go(Route.Form(f.formId)) }
+                val isMeasure = moduleId == "schaedlinge" && f.formId == at.noodlefun.checklist.data.Forms.MASSNAHME
+                Tile(
+                    f.fillDe, f.fillZh, fillIcons[i % fillIcons.size],
+                    enabled = !isMeasure || abnormalPestIds.isNotEmpty(),
+                ) {
+                    if (isMeasure && abnormalPestIds.isNotEmpty()) {
+                        val draft = vm.draft(at.noodlefun.checklist.data.Forms.MASSNAHME)
+                        val firstId = abnormalPestIds.first()
+                        draft["point"] = firstId
+                        draft["befund"] = latestPest?.values?.get("pm.$firstId").orEmpty()
+                    }
+                    vm.go(Route.Form(f.formId))
+                }
             }.toMutableList()
             if (moduleId == "schaedlinge") {
                 fill.add(Tile("Anweisung & Plan ansehen", "须知与平面图", Li.BookOpen) { vm.go(Route.PestInfo) })
@@ -93,19 +114,6 @@ fun ModuleHubScreen(vm: AppViewModel, moduleId: String) {
 fun ModuleSettingsScreen(vm: AppViewModel, moduleId: String) {
     val module = Modules.get(moduleId)
     FormScreen("Einstellungen · ${module.de}", "设置 · ${module.zh}", onBack = vm::back) {
-        SectionCard {
-            CheckRow(
-                checked = module.id !in vm.hiddenModules,
-                onChange = { vm.setModuleVisible(module.id, it) },
-            ) {
-                Text("Auf der Startseite anzeigen · 在首页显示", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Ausgeblendete Tabellen verschwinden von der Startseite; bisherige Daten, PDFs und die Synchronisierung bleiben unverändert. · " +
-                        "隐藏后首页不再显示；已有数据、PDF和同步不受影响。",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
         val key = module.listKey
         if (key != null) {
             PillButton(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import at.noodlefun.checklist.data.IconKind
 import at.noodlefun.checklist.data.ListKeys
 import at.noodlefun.checklist.data.Logic
 import at.noodlefun.checklist.data.fmtDate
+import at.noodlefun.checklist.data.toLocalDate
 
 private val MODES = listOf(
     "tag" to "Mitarbeiter + Gratis\n员工+赠饮",
@@ -37,20 +39,53 @@ private val MODES = listOf(
 @Composable
 fun GetraenkeScreen(vm: AppViewModel) {
     val lists by vm.lists.collectAsStateWithLifecycle()
+    val entries by vm.entries.collectAsStateWithLifecycle()
     val drinks = lists[ListKeys.DRINKS].orEmpty().filter { it.active }
     val d = vm.draft(Forms.GETRAENKE)
     val mode = d["mode"].ifEmpty { "tag" }
     var showSign by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val def = Forms.getraenke
+    val monthStart = Logic.today().withDayOfMonth(1)
+    val previousStock = entries
+        .filter { it.formId == Forms.GETRAENKE && it.values["mode"] == "bestand" && it.timeMillis.toLocalDate().isBefore(monthStart) }
+        .maxByOrNull { it.timeMillis }
+    val stockEstimate = drinks.associate { drink ->
+        val opening = previousStock?.values?.get("d.${drink.id}").orEmpty().toIntOrNull() ?: 0
+        val movementStart = previousStock?.timeMillis
+        val movements = entries.filter { entry ->
+            entry.formId == Forms.GETRAENKE &&
+                (movementStart?.let { entry.timeMillis > it } ?: !entry.timeMillis.toLocalDate().isBefore(monthStart)) &&
+                entry.values["mode"] != "bestand"
+        }
+        val incoming = movements.filter { it.values["mode"] == "eingang" }
+            .sumOf { it.values["d.${drink.id}"].orEmpty().toIntOrNull() ?: 0 }
+        val consumption = movements.filter { it.values["mode"] == "tag" }
+            .sumOf { it.values["d.${drink.id}"].orEmpty().toIntOrNull() ?: 0 }
+        drink.id to (opening + incoming - consumption).coerceAtLeast(0)
+    }
+    LaunchedEffect(mode, entries, drinks) {
+        if (mode == "bestand") {
+            for (drink in drinks) {
+                if (d["d.${drink.id}"].isBlank()) {
+                    d["d.${drink.id}"] = stockEstimate[drink.id]?.toString().orEmpty()
+                }
+            }
+        }
+    }
 
     FormScreen(def.de, def.zh, onBack = vm::back, icon = IconKind.DRINKS) {
-        ChoiceButtons(MODES, mode, { d["mode"] = it }, neutral = true)
+        ChoiceButtons(MODES, mode, {
+            d["mode"] = it
+            if (it == "bestand") {
+                for (drink in drinks) d["d.${drink.id}"] = stockEstimate[drink.id]?.toString().orEmpty()
+            }
+        }, neutral = true)
         Text(
             when (mode) {
                 "tag" -> "Nur Mitarbeiterverbrauch (Eigenverbrauch) und Gratisgetränke – keine Verkäufe. Täglich nur die Flaschenanzahl eintragen.\n员工自用和赠送的饮料（不含销售），每天只填瓶数。"
                 "eingang" -> "Gelieferte Flaschen eintragen.\n填写本次到货的瓶数。"
-                else -> "Am Monatsende Lagerbestand zählen und mit den Kassenverkäufen abgleichen.\n月底清点库存并与收银销量核对。"
+                else -> "Berechneter Richtwert: letzter Bestand + Wareneingang − Mitarbeiter/Gratisverbrauch. Bitte zählen und den Wert bei Bedarf manuell korrigieren; Kassenverkäufe sind nicht automatisch enthalten.\n自动参考值：上次库存 + 进货 − 员工/赠饮消耗。请实际盘点并可手动修改；收银销售数量不会自动计入。"
             },
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -85,7 +120,16 @@ fun GetraenkeScreen(vm: AppViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(dr.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.weight(1f)) {
+                        Text(dr.name, style = MaterialTheme.typography.titleMedium)
+                        if (mode == "bestand") {
+                            Text(
+                                "Berechnet: ${stockEstimate[dr.id] ?: 0} · 自动计算",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    }
                     Stepper(value = d["d.${dr.id}"], onChange = { d["d.${dr.id}"] = it })
                 }
             }

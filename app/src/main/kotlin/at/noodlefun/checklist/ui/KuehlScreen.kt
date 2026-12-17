@@ -60,7 +60,6 @@ fun KuehlScreen(vm: AppViewModel) {
             )
             InfoNote("Nur nach dem tatsächlichen Ablesen verwenden; Werte bei Abweichung bitte ändern.\n请在实际读数后再使用；如有偏差请修改。")
         }
-        Text("Verantwortliche Person: Shuhui Wang", style = MaterialTheme.typography.bodySmall)
         if (todays.isNotEmpty()) {
             Text(
                 "Heute bereits erfasst: " + todays.joinToString(", ") { fmtTime(it.timeMillis) } + " Uhr",
