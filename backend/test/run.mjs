@@ -8,6 +8,7 @@ function makeD1() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0002_email_activation.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0003_email_permissions.sql', import.meta.url), 'utf8'));
   const wrap = (sql) => {
     const stmt = db.prepare(sql);
     const mk = (args) => ({

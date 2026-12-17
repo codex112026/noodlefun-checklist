@@ -40,3 +40,10 @@
 - Cleaning tasks are shown only in their selected daily, weekly, or monthly tab.
 - Cleaning records now store the selected frequency and only that frequency's checked tasks.
 - Cleaning-plan settings now separate daily, weekly, and monthly task management, with frequency preselected when adding a task.
+
+## V9 – 邮箱统一权限管理
+- 每个授权邮箱统一配置查看、填写、修改权限，以及允许显示的表格；同邮箱下所有设备继承相同权限。
+- 查看权限自动包含 PDF 导出、发送和本地保存权限。
+- 后端同步接口按邮箱权限过滤表格数据，并拒绝无填写/修改权限的新增或修改请求。
+- App 同步并本地缓存权限；导航、表格入口、提交和修改入口按权限拦截。
+- 新增 D1 migration 0003_email_permissions.sql。

@@ -131,12 +131,13 @@ async function authDevice(request, env) {
   const m = (request.headers.get('authorization') || '').match(/^Bearer\s+([0-9a-f]{64})$/i);
   if (!m) return null;
   const hash = await sha256Hex(m[1].toLowerCase());
-  const row = await env.DB.prepare('SELECT d.id, d.name, d.last_seen FROM devices d INNER JOIN authorized_emails a ON a.email = d.email AND a.active = 1 WHERE d.token_hash = ? AND d.revoked = 0').bind(hash).first();
+  const row = await env.DB.prepare('SELECT d.id, d.name, d.last_seen, d.email, a.can_view, a.can_fill, a.can_edit, a.visible_forms FROM devices d INNER JOIN authorized_emails a ON a.email = d.email AND a.active = 1 WHERE d.token_hash = ? AND d.revoked = 0').bind(hash).first();
   if (!row) return null;
   const now = Date.now();
   if (!row.last_seen || now - row.last_seen > 60_000) {
     await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').bind(now, row.id).run();
   }
+  row.permissions = { canView: !!row.can_view, canFill: !!row.can_fill, canEdit: !!row.can_edit, visibleForms: JSON.parse(row.visible_forms || '[]'), canExport: !!row.can_view };
   return row;
 }
 
@@ -166,7 +167,8 @@ async function activateDevice(request, env) {
   const id = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO devices (id, name, token_hash, created_at, email) VALUES (?, ?, ?, ?, ?)')
     .bind(id, name, await sha256Hex(token), Date.now(), email).run();
-  return json({ token, deviceId: id });
+  const permissionRow = await env.DB.prepare('SELECT can_view, can_fill, can_edit, visible_forms FROM authorized_emails WHERE email = ?').bind(email).first();
+  return json({ token, deviceId: id, permissions: { canView: !!permissionRow.can_view, canFill: !!permissionRow.can_fill, canEdit: !!permissionRow.can_edit, visibleForms: JSON.parse(permissionRow.visible_forms || '[]'), canExport: !!permissionRow.can_view } });
 }
 
 // ---------- Datenpruefung ----------
@@ -263,20 +265,30 @@ async function sync(request, env, dev) {
   const since = Number(body.since) || 0;
 
   const stmts = [];
-  for (const raw of (Array.isArray(body.entries) ? body.entries : []).slice(0, 500)) {
-    const e = sanitizeEntry(raw);
-    if (e) stmts.push(upsertEntryStmt(env, e, base + counter++, dev.id));
+  const visibleForms = new Set(dev.permissions.canView ? dev.permissions.visibleForms : []);
+  if (dev.permissions.canFill || dev.permissions.canEdit) {
+    for (const raw of (Array.isArray(body.entries) ? body.entries : []).slice(0, 500)) {
+      const e = sanitizeEntry(raw);
+      if (!e || !visibleForms.has(e.form)) continue;
+      const existing = await env.DB.prepare('SELECT updated_at FROM entries WHERE id = ?').bind(e.id).first();
+      if (!existing && !dev.permissions.canFill) continue;
+      if (existing && !dev.permissions.canEdit) continue;
+      if (existing && e.updatedAt <= existing.updated_at) continue;
+      stmts.push(upsertEntryStmt(env, e, base + counter++, dev.id));
+    }
   }
-  for (const raw of (Array.isArray(body.items) ? body.items : []).slice(0, 500)) {
-    const it = sanitizeItem(raw);
-    if (it) stmts.push(upsertItemStmt(env, it, base + counter++, dev.id));
+  if (dev.permissions.canEdit) {
+    for (const raw of (Array.isArray(body.items) ? body.items : []).slice(0, 500)) {
+      const it = sanitizeItem(raw);
+      if (it) stmts.push(upsertItemStmt(env, it, base + counter++, dev.id));
+    }
   }
   await runBatches(env, stmts);
 
   const entRows = (await env.DB.prepare(
     `SELECT id, form, t, name, v, updated_at, deleted, has_sig, srv_ts FROM entries
-     WHERE srv_ts > ? AND (device IS NULL OR device != ?) ORDER BY srv_ts LIMIT 501`,
-  ).bind(since, dev.id).all()).results;
+     WHERE srv_ts > ? AND (device IS NULL OR device != ?) AND form IN (${[...visibleForms].map(() => '?').join(',') || "'__none__'"}) ORDER BY srv_ts LIMIT 501`,
+  ).bind(since, dev.id, ...visibleForms).all()).results;
   const itemRows = (await env.DB.prepare(
     `SELECT list_key, id, name, attrs, active, deleted, updated_at, srv_ts FROM items
      WHERE srv_ts > ? AND (device IS NULL OR device != ?) ORDER BY srv_ts LIMIT 501`,
@@ -297,7 +309,7 @@ async function sync(request, env, dev) {
     cursor = Math.min(cursor, its[499].srv_ts);
   }
 
-  const deletedArchive = (await env.DB.prepare('SELECT name FROM archive WHERE deleted = 1').all()).results.map((r) => r.name);
+  const deletedArchive = dev.permissions.canExport ? (await env.DB.prepare('SELECT name FROM archive WHERE deleted = 1').all()).results.map((r) => r.name) : [];
 
   return json({
     now,
@@ -306,6 +318,7 @@ async function sync(request, env, dev) {
     entries: ents.map(entryOut),
     items: its.map(itemOut),
     deletedArchive,
+    permissions: dev.permissions,
   });
 }
 
@@ -349,7 +362,7 @@ async function adminRoutes(request, env, url, path, method) {
 
   if (path === '/api/admin/emails' && method === 'GET') {
     const rows = (await env.DB.prepare(
-      `SELECT a.email, a.active, a.created_at, COUNT(d.id) AS device_count
+      `SELECT a.email, a.active, a.created_at, a.can_view, a.can_fill, a.can_edit, a.visible_forms, COUNT(d.id) AS device_count
        FROM authorized_emails a LEFT JOIN devices d ON d.email = a.email
        GROUP BY a.email ORDER BY a.created_at DESC`,
     ).all()).results;
@@ -363,6 +376,14 @@ async function adminRoutes(request, env, url, path, method) {
     if (existing) return fail(409, 'E-Mail-Adresse ist bereits vorhanden');
     await env.DB.prepare('INSERT INTO authorized_emails (email, active, created_at) VALUES (?, 1, ?)')
       .bind(email, Date.now()).run();
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/api\/admin\/emails\/(.+)\/permissions$/)) && method === 'POST') {
+    const email = decodeURIComponent(m[1]).trim();
+    const body = await readJson(request, 20_000);
+    const forms = Array.isArray(body.visibleForms) ? [...new Set(body.visibleForms.filter((x) => FORMS.includes(x)))] : [];
+    await env.DB.prepare('UPDATE authorized_emails SET can_view = ?, can_fill = ?, can_edit = ?, visible_forms = ? WHERE email = ?')
+      .bind(body.canView ? 1 : 0, body.canFill ? 1 : 0, body.canEdit ? 1 : 0, JSON.stringify(forms), email).run();
     return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/admin\/emails\/(.+)\/status$/)) && method === 'POST') {
@@ -529,11 +550,14 @@ async function handleApi(request, env, url) {
     if (method === 'PUT') {
       const dev = await authDevice(request, env);
       if (!dev) return fail(401, 'Geraet nicht gekoppelt');
+      if (!dev.permissions.canFill && !dev.permissions.canEdit) return fail(403, 'Keine Berechtigung zum Schreiben');
       return putSignature(request, env, id);
     }
     if (method === 'GET') {
-      const ok = (await authDevice(request, env)) || (await hasSession(request, env));
+      const dev = await authDevice(request, env);
+      const ok = dev || (await hasSession(request, env));
       if (!ok) return fail(401, 'Nicht angemeldet');
+      if (dev && !dev.permissions.canExport) return fail(403, 'Keine Leseberechtigung');
       return getSignature(env, id);
     }
   }
@@ -541,6 +565,7 @@ async function handleApi(request, env, url) {
   if ((m = path.match(/^\/api\/archive\/([^/]+)$/)) && method === 'POST') {
     const dev = await authDevice(request, env);
     if (!dev) return fail(401, 'Geraet nicht gekoppelt');
+    if (!dev.permissions.canExport) return fail(403, 'Keine Berechtigung zum Exportieren');
     return uploadArchive(request, env, decodeURIComponent(m[1]));
   }
 

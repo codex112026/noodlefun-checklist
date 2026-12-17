@@ -303,8 +303,15 @@ async function viewEmails() {
       <div class="bar"><input id="emailNew" type="email" placeholder="name@example.com" style="flex:1"><button class="primary" id="emailAdd">Hinzufügen · 添加</button></div>
       <p class="muted">Die App wird aktiviert, wenn die eingegebene Adresse exakt übereinstimmt. Groß-/Kleinschreibung wird unterschieden; Leerzeichen außen werden entfernt. · App 输入邮箱必须与这里完全一致，区分大小写，自动去除前后空格。</p>
     </div>
-    <table><thead><tr><th>E-Mail-Adresse · 邮箱</th><th>Geräte · 设备数</th><th>Status</th><th></th></tr></thead><tbody>${
-      emails.map((e) => `<tr><td>${esc(e.email)}</td><td>${e.device_count}</td><td>${e.active ? 'aktiv · 已启用' : '<span class="warn">deaktiviert · 已停用</span>'}</td><td>${e.active ? `<button class="danger" data-email-off="${encodeURIComponent(e.email)}">Deaktivieren · 停用</button>` : `<button class="ghost" data-email-on="${encodeURIComponent(e.email)}">Aktivieren · 启用</button>`} <button class="danger" data-email-del="${encodeURIComponent(e.email)}">Löschen · 删除</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Noch keine freigegebenen E-Mail-Adressen. · 暂无授权邮箱。</td></tr>'
+    <table><thead><tr><th>E-Mail-Adresse · 邮箱</th><th>Geräte · 设备数</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>${
+      emails.map((e) => { const forms = JSON.parse(e.visible_forms || '[]'); return `<tr><td>${esc(e.email)}</td><td>${e.device_count}</td><td>${e.active ? 'aktiv · 已启用' : '<span class="warn">deaktiviert · 已停用</span>'}</td><td>${e.active ? `<button class="danger" data-email-off="${encodeURIComponent(e.email)}">Deaktivieren · 停用</button>` : `<button class="ghost" data-email-on="${encodeURIComponent(e.email)}">Aktivieren · 启用</button>`} <button class="danger" data-email-del="${encodeURIComponent(e.email)}">Löschen · 删除</button></td></tr>
+      <tr><td colspan="4"><div class="card"><strong>权限设置 · Berechtigungen</strong><div class="bar">
+      <label><input type="checkbox" data-perm="can_view" ${e.can_view ? 'checked' : ''}> 查看表格 · 查看/阅读</label>
+      <label><input type="checkbox" data-perm="can_fill" ${e.can_fill ? 'checked' : ''}> 填写新记录 · 新增</label>
+      <label><input type="checkbox" data-perm="can_edit" ${e.can_edit ? 'checked' : ''}> 修改已有记录 · 修改</label></div>
+      <p class="muted">有查看权限时自动允许 PDF 发送与本地保存。· 查看权限默认包含 PDF 导出、发送和本地保存。</p>
+      <div class="bar"><strong>可见表格 · Sichtbare Formulare</strong>${FORMS.map(f => `<label><input type="checkbox" data-form="${f.id}" ${forms.includes(f.id) ? 'checked' : ''}> ${esc(f.de)} · ${esc(f.zh)}</label>`).join('')}</div>
+      <button class="primary" data-save-perms="${encodeURIComponent(e.email)}">保存权限 · Rechte speichern</button></div></td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">Noch keine freigegebenen E-Mail-Adressen. · 暂无授权邮箱。</td></tr>'
     }</tbody></table>`;
   $('#emailAdd').addEventListener('click', async () => {
     const email = $('#emailNew').value.trim();
@@ -323,6 +330,16 @@ async function viewEmails() {
     const email = decodeURIComponent(b.dataset.emailDel);
     if (!confirm(`E-Mail ${email} löschen? Zugehörige Geräte werden gesperrt. · 确定删除并停用关联设备？`)) return;
     await api(`/api/admin/emails/${encodeURIComponent(email)}`, { method: 'DELETE' });
+    viewEmails();
+  }));  document.querySelectorAll('[data-save-perms]').forEach((b) => b.addEventListener('click', async () => {
+    const row = b.closest('tr');
+    const panel = row.previousElementSibling ? row : b.closest('tr');
+    const card = b.closest('.card');
+    const canView = !!card.querySelector('[data-perm="can_view"]').checked;
+    const canFill = !!card.querySelector('[data-perm="can_fill"]').checked;
+    const canEdit = !!card.querySelector('[data-perm="can_edit"]').checked;
+    const visibleForms = [...card.querySelectorAll('[data-form]:checked')].map(x => x.dataset.form);
+    await api(`/api/admin/emails/${b.dataset.savePerms}/permissions`, { method: 'POST', body: { canView, canFill, canEdit, visibleForms } });
     viewEmails();
   }));
 }

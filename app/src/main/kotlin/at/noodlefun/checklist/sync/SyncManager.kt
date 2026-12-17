@@ -40,7 +40,15 @@ class SyncManager(private val context: Context, private val store: Store) {
         val body = JSONObject().put("email", normalizedEmail).put("name", deviceName.trim().ifEmpty { "Gerät" })
         val res = request("POST", "$base/api/activate", null, body.toString().toByteArray(), "application/json")
         if (res.code != 200) throw SyncException(errorText(res))
-        val token = JSONObject(String(res.body)).getString("token")
+        val activation = JSONObject(String(res.body))
+        val token = activation.getString("token")
+        activation.optJSONObject("permissions")?.let { p ->
+            store.permissionCanView = p.optBoolean("canView", true)
+            store.permissionCanFill = p.optBoolean("canFill", true)
+            store.permissionCanEdit = p.optBoolean("canEdit", true)
+            val forms = p.optJSONArray("visibleForms")
+            if (forms != null) store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
+        }
         store.syncUrl = base
         store.syncToken = token
         store.syncCursor = 0L
@@ -93,6 +101,13 @@ class SyncManager(private val context: Context, private val store: Store) {
             }
             if (res.code != 200) throw SyncException(errorText(res))
             val o = JSONObject(String(res.body))
+            o.optJSONObject("permissions")?.let { p ->
+                store.permissionCanView = p.optBoolean("canView", true)
+                store.permissionCanFill = p.optBoolean("canFill", true)
+                store.permissionCanEdit = p.optBoolean("canEdit", true)
+                val forms = p.optJSONArray("visibleForms")
+                if (forms != null) store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
+            }
 
             val remoteEntries = parseEntries(o.getJSONArray("entries"), pulledWithSig)
             val remoteItems = parseItems(o.getJSONArray("items"))

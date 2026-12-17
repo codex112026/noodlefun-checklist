@@ -172,6 +172,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val stack = ArrayList<Route>()
 
     fun go(r: Route) {
+        if (!store.permissionCanView) { toast("没有查看权限 · Keine Leseberechtigung"); return }
+        if (r is Route.Form && r.id !in store.permissionVisibleForms) { toast("此表格未获授权 · Formular nicht freigegeben"); return }
+        if (r is Route.History && r.formId !in store.permissionVisibleForms) { toast("此表格未获授权 · Formular nicht freigegeben"); return }
         stack.add(route)
         route = r
     }
@@ -229,6 +232,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .map { it.signerName }.filter { it.isNotBlank() }.distinct().take(10)
 
     fun submit(formId: String, values: Map<String, String>, name: String, signature: Bitmap) {
+        if (formId !in store.permissionVisibleForms || (!store.permissionCanFill && editingId == null) || (editingId != null && !store.permissionCanEdit)) {
+            toast("当前邮箱没有此操作权限 · Keine Berechtigung für diese Aktion"); return
+        }
         val id = editingId
         if (id != null && editingForm == formId) {
             store.updateEntry(id, values, name, signature)

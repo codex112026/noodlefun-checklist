@@ -168,6 +168,20 @@ class Store(context: Context) {
         get() = prefs.getStringSet("hiddenModules", emptySet()) ?: emptySet()
         set(v) { prefs.edit().putStringSet("hiddenModules", HashSet(v)).apply() }
 
+    var permissionCanView: Boolean
+        get() = prefs.getBoolean("permissionCanView", true)
+        set(v) { prefs.edit().putBoolean("permissionCanView", v).apply() }
+    var permissionCanFill: Boolean
+        get() = prefs.getBoolean("permissionCanFill", true)
+        set(v) { prefs.edit().putBoolean("permissionCanFill", v).apply() }
+    var permissionCanEdit: Boolean
+        get() = prefs.getBoolean("permissionCanEdit", true)
+        set(v) { prefs.edit().putBoolean("permissionCanEdit", v).apply() }
+    var permissionVisibleForms: Set<String>
+        get() = prefs.getStringSet("permissionVisibleForms", null) ?: setOf("kuehl", "wareneingang", "reinigung", "getraenke", "schaedlinge", "massnahme", "notlicht", "notlicht_jahr")
+        set(v) { prefs.edit().putStringSet("permissionVisibleForms", HashSet(v)).apply() }
+    val permissionCanExport: Boolean get() = permissionCanView
+
     val syncConfigured: Boolean get() = syncUrl.isNotBlank() && syncToken.isNotBlank()
 
     fun resetSync() {
