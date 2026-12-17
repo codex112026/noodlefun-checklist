@@ -17,6 +17,23 @@ const FREQ = [
   ['bei Bedarf', 'bei Bedarf · 按需'], ['', 'noch offen · 待定'],
 ];
 const LIST_SPECS = {
+  wareneingang: {
+    de: 'Wareneingangskontrolle · 进货验收', nameLabel: 'Prüfpunkt',
+    fields: [
+      { k: 'zh', label: 'Chinesisch · 中文名称' },
+      { k: 'criteria', label: 'Prüfkriterium · 检查标准', multiline: true },
+      { k: 'action', label: 'Maßnahme bei Abweichung · 异常处理', multiline: true },
+    ],
+  },
+  schaedlinge: {
+    de: 'Schädlingsmonitoring · 虫害监测', nameLabel: 'Kontrollpunkt',
+    fields: [
+      { k: 'zh', label: 'Chinesisch · 中文名称' },
+      { k: 'location', label: 'Kontrollbereich · 检查区域' },
+      { k: 'criteria', label: 'Prüfkriterium · 检查标准', multiline: true },
+      { k: 'action', label: 'Maßnahme bei Befall · 发现虫害时的措施', multiline: true },
+    ],
+  },
   cleaning: {
     de: 'Reinigungsplan · 清洁计划', nameLabel: 'Reinigungsobjekt',
     fields: [

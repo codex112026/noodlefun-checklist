@@ -8,7 +8,7 @@ const FORMS = [
   'kuehl', 'wareneingang', 'reinigung', 'getraenke',
   'schaedlinge', 'massnahme', 'notlicht', 'notlicht_jahr',
 ];
-const LISTS = ['cleaning', 'drinks', 'devices', 'lights'];
+const LISTS = ['cleaning', 'drinks', 'devices', 'lights', 'wareneingang', 'schaedlinge'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ARCHIVE_RE = /^\d{4}-\d{2}_[a-z_]{3,40}\.pdf$/;
 const ITEM_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;

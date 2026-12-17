@@ -59,6 +59,8 @@ object ListKeys {
     const val DRINKS = "drinks"
     const val CLEANING = "cleaning"
     const val LIGHTS = "lights"
+    const val WARENEINGANG = "wareneingang"
+    const val SCHAEDLINGE = "schaedlinge"
 }
 
 /** Ausgangswerte der verwaltbaren Listen (aus den bisherigen Papierformularen). */
