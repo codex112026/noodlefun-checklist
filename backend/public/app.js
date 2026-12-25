@@ -107,10 +107,10 @@ function describe(e) {
       if (v.note) out.push('Abweichung / Maßnahme: ' + v.note);
       break;
     case 'wareneingang': {
-      out.push('Lieferant: ' + (v.supplier || ''));
+      out.push('Lieferant: ' + (v.supplier || '') + (v.docnr ? ' · Rn./Ls.-Nr.: ' + v.docnr : ''));
       const n = parseInt(v.lines || '0', 10);
       for (let i = 0; i < n; i++) {
-        out.push(`${v[`l${i}.ware`] || ''}, ${v[`l${i}.menge`] || ''} · Verpackung ${yn(v[`l${i}.pack`])} · Frische ${yn(v[`l${i}.fresh`])} · Kennzeichnung ${yn(v[`l${i}.label`])} · Temp ${v[`l${i}.temp`] || '–'} · ${({ angenommen: 'Angenommen', teilweise: 'Teilweise angenommen', abgelehnt: 'Zurückgewiesen' })[v[`l${i}.accept`]] || '–'}`);
+        out.push(`${[v[`l${i}.ware`], v[`l${i}.menge`]].filter(Boolean).join(', ')}${v[`l${i}.ware`] || v[`l${i}.menge`] ? ' · ' : ''}Verpackung ${yn(v[`l${i}.pack`])} · Frische ${yn(v[`l${i}.fresh`])} · Kennzeichnung ${yn(v[`l${i}.label`])} · Temp. OK ${yn(v[`l${i}.tempok`])} · Temp ${v[`l${i}.temp`] || '–'} · ${({ angenommen: 'Angenommen', teilweise: 'Teilweise angenommen', abgelehnt: 'Zurückgewiesen' })[v[`l${i}.accept`]] || '–'}`);
         if (v[`l${i}.note`]) out.push('   Abweichung / Maßnahme: ' + v[`l${i}.note`]);
       }
       break;

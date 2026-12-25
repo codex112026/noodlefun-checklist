@@ -167,9 +167,10 @@ object Reports {
 
     private fun ware(b: PdfBuilder, store: Store, entries: List<Entry>) {
         if (entries.isEmpty()) return empty(b)
+        val legacy = entries.any { e -> e.values.keys.any { it.endsWith(".ware") || it.endsWith(".menge") } }
         val cols = listOf(
-            Col("Datum / Uhrzeit", 8f), Col("Lieferant\n供应商", 9f), Col("Ware\n货物", 11f), Col("Menge\n数量", 6f),
-            Col("Verpackung", 5f), Col("Frische", 4.5f), Col("Kennzeichn.", 5f), Col("Temp. °C", 4.5f),
+            Col("Datum / Uhrzeit", 8f), Col("Rn./Ls.-Nr.", 9f), Col("Lieferant\n供应商", 9f)) + (if (legacy) listOf(Col("Ware\n货物", 11f), Col("Menge\n数量", 6f)) else emptyList()) + listOf(
+            Col("Verpackung", 5f), Col("Frische", 4.5f), Col("Kennzeichn.", 5f), Col("Temp. OK / °C", 8f),
             Col("Annahme", 7f), Col("Abweichung / Maßnahme", 12f), Col("Name", 6f), Col("Unterschrift", 8f),
         )
         val rows = ArrayList<List<Cell>>()
@@ -186,11 +187,11 @@ object Reports {
                 rows.add(
                     listOf(
                         Cell(fmtDateTime(e.timeMillis)),
-                        Cell(v["supplier"].orEmpty() + (v["docnr"]?.takeIf { it.isNotBlank() }?.let { "\nRn./Ls.: $it" } ?: "")),
-                        Cell(v["l$i.ware"].orEmpty()),
-                        Cell(v["l$i.menge"].orEmpty()),
+                        Cell(v["docnr"].orEmpty()),
+                        Cell(v["supplier"].orEmpty()),
+                    ) + (if (legacy) listOf(Cell(v["l$i.ware"].orEmpty()), Cell(v["l$i.menge"].orEmpty())) else emptyList()) + listOf(
                         yn("pack"), yn("fresh"), yn("label"),
-                        Cell(v["l$i.temp"] ?: "–"),
+                        Cell(Logic.yesNo(v["l$i.tempok"].orEmpty()) + (v["l$i.temp"]?.takeIf { it.isNotBlank() }?.let { " / $it °C" } ?: ""), color = if (v["l$i.tempok"] == "nein") BAD else Color.BLACK),
                         Cell(Logic.acceptText(acc), color = if (acc != "angenommen") BAD else Color.BLACK, bold = acc != "angenommen"),
                         Cell(v["l$i.note"].orEmpty()),
                         if (i == 0) nameCell(e) else Cell(""),

@@ -42,8 +42,6 @@ private val ACCEPT = listOf(
 /** Die letzten bis zu 10 verschiedenen Werte je Feld (neueste zuerst). */
 private class WareHistory(
     val suppliers: List<String>,
-    val wares: List<String>,
-    val mengen: List<String>,
     val temps: List<String>,
 )
 
@@ -60,8 +58,6 @@ private fun buildHistory(entries: List<Entry>): WareHistory {
 
     return WareHistory(
         suppliers = top { listOfNotNull(it.values["supplier"]) },
-        wares = top { lineValues(it, "ware") },
-        mengen = top { lineValues(it, "menge") },
         temps = top { lineValues(it, "temp") },
     )
 }
@@ -70,7 +66,7 @@ private fun buildHistory(entries: List<Entry>): WareHistory {
 fun WareneingangScreen(vm: AppViewModel) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     val d = vm.draft(Forms.WARE)
-    val n = d["lines"].toIntOrNull() ?: 1
+    val n = 1
     var showSign by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val def = Forms.ware
@@ -78,7 +74,7 @@ fun WareneingangScreen(vm: AppViewModel) {
     val hist = remember(entries) { buildHistory(entries) }
 
     fun issue(i: Int): Boolean =
-        d["l$i.pack"] == "nein" || d["l$i.fresh"] == "nein" || d["l$i.label"] == "nein" ||
+        d["l$i.tempok"] == "nein" || d["l$i.pack"] == "nein" || d["l$i.fresh"] == "nein" || d["l$i.label"] == "nein" ||
             d["l$i.accept"] == "teilweise" || d["l$i.accept"] == "abgelehnt"
 
     FormScreen(def.de, def.zh, onBack = vm::back, icon = IconKind.DELIVERY) {
@@ -129,26 +125,27 @@ fun WareneingangScreen(vm: AppViewModel) {
         HistoryChips(hist.suppliers) { d["supplier"] = it }
 
         for (i in 0 until n) {
-            HeaderCard(title = "Ware ${i + 1} · 货物 ${i + 1}", icon = Li.Package, ghost = Li.PackageOpen) {
-                IconTextField(Li.Tag, "Ware / Produkt · 货物名称", d["l$i.ware"], { d["l$i.ware"] = it })
-                HistoryChips(hist.wares) { d["l$i.ware"] = it }
-                IconTextField(Li.Scale, "Menge · 数量 (z. B. 5 kg, 2 Kartons)", d["l$i.menge"], { d["l$i.menge"] = it })
-                HistoryChips(hist.mengen) { d["l$i.menge"] = it }
+            HeaderCard(title = "Kontrolle · 验收检查", icon = Li.Package, ghost = Li.PackageOpen) {
                 QuestionBlock(Li.PackageOpen, "Verpackung in Ordnung? · 包装完好？") {
                     ChoiceButtons(YES_NO, d["l$i.pack"], { d["l$i.pack"] = it }, bad = setOf("nein"), icons = YES_NO_ICONS)
                 }
                 QuestionBlock(Li.Sparkles, "Frische / Zustand in Ordnung? · 新鲜度/状态正常？") {
                     ChoiceButtons(YES_NO, d["l$i.fresh"], { d["l$i.fresh"] = it }, bad = setOf("nein"), icons = YES_NO_ICONS)
                 }
-                QuestionBlock(Li.Calendar, "Kennzeichnung / Datum in Ordnung? · 标识/日期正常？") {
+                QuestionBlock(Li.Calendar, "MHD / Verbrauchsdatum in Ordnung? · 保质期正常？") {
                     ChoiceButtons(YES_NO, d["l$i.label"], { d["l$i.label"] = it }, bad = setOf("nein"), icons = YES_NO_ICONS)
                 }
+                QuestionBlock(Li.Calendar, "Temperatur in Ordnung? · 温度达标？") {
+                    ChoiceButtons(YES_NO + ("na" to "Nicht zutreffend · 不适用"), d["l$i.tempok"], { d["l$i.tempok"] = it }, bad = setOf("nein"))
+                }
+                if (d["l$i.tempok"] != "na") {
                 TempField(
                     label = "Temperatur bei Anlieferung °C (nur Kühlware)\n到货温度（仅冷藏/冷冻货物）",
                     value = d["l$i.temp"],
                     onChange = { d["l$i.temp"] = it },
                 )
                 HistoryChips(hist.temps, " °C") { d["l$i.temp"] = it }
+                }
                 Hairline()
                 QuestionBlock(Li.ClipboardList, "Annahme · 验收结果") {
                     ChoiceButtons(
@@ -168,33 +165,18 @@ fun WareneingangScreen(vm: AppViewModel) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PillButton(
-                text = "Weitere Ware · 添加货物",
-                onClick = { d["lines"] = (n + 1).toString() },
-                modifier = Modifier,
-                icon = Li.Plus,
-            )
-            if (n > 1) {
-                TextButton(onClick = {
-                    d.removePrefix("l${n - 1}.")
-                    d["lines"] = (n - 1).toString()
-                }) { Text("Letzte entfernen · 删除最后一项") }
-            }
-        }
         SubmitSection(error) {
             var msg: String? = null
-            if (d["supplier"].isBlank()) msg = "Bitte Lieferant eingeben. · 请填写供应商。"
+            if (d["docnr"].isBlank()) msg = "Bitte Rn./Ls.-Nr. eingeben. · 请填写单据号。"
+            else if (d["supplier"].isBlank()) msg = "Bitte Lieferant eingeben. · 请填写供应商。"
             for (i in 0 until n) {
                 if (msg != null) break
-                if (d["l$i.ware"].isBlank() || d["l$i.menge"].isBlank()) {
-                    msg = "Ware ${i + 1}: Produkt und Menge ausfüllen. · 货物${i + 1}：请填写名称和数量。"
-                } else if (d["l$i.pack"].isBlank() || d["l$i.fresh"].isBlank() ||
-                    d["l$i.label"].isBlank() || d["l$i.accept"].isBlank()
+                if (d["l$i.pack"].isBlank() || d["l$i.fresh"].isBlank() ||
+                    d["l$i.label"].isBlank() || d["l$i.tempok"].isBlank() || d["l$i.accept"].isBlank()
                 ) {
-                    msg = "Ware ${i + 1}: Alle Prüfpunkte beantworten. · 货物${i + 1}：请完成所有检查项。"
+                    msg = "Alle Prüfpunkte beantworten. · 请完成所有检查项。"
                 } else if (issue(i) && d["l$i.note"].isBlank()) {
-                    msg = "Ware ${i + 1}: Maßnahme eintragen. · 货物${i + 1}：请填写措施。"
+                    msg = "Maßnahme eintragen. · 请填写措施。"
                 }
             }
             error = msg
@@ -210,6 +192,9 @@ fun WareneingangScreen(vm: AppViewModel) {
             onConfirm = { name, bmp ->
                 showSign = false
                 val values = LinkedHashMap(d.values())
+                values.keys.removeAll { it.startsWith("l") && it.contains(".") && (!it.startsWith("l0.") || it == "l0.ware" || it == "l0.menge") }
+                if (!issue(0)) values.remove("l0.note")
+                if (values["l0.tempok"] == "na") values.remove("l0.temp")
                 values["lines"] = n.toString()
                 vm.submit(Forms.WARE, values, name, bmp)
                 vm.back()

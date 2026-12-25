@@ -129,10 +129,11 @@ object Logic {
                 val n = v["lines"]?.toIntOrNull() ?: 0
                 for (i in 0 until n) {
                     out.add(
-                        "${v["l$i.ware"].orEmpty()}, ${v["l$i.menge"].orEmpty()} · " +
+                        listOf(v["l$i.ware"].orEmpty(), v["l$i.menge"].orEmpty()).filter { it.isNotBlank() }.joinToString(", ").let { if (it.isBlank()) "" else "$it · " } +
                             "Verpackung ${yesNo(v["l$i.pack"].orEmpty())} · " +
                             "Frische ${yesNo(v["l$i.fresh"].orEmpty())} · " +
                             "Kennzeichnung ${yesNo(v["l$i.label"].orEmpty())} · " +
+                            "Temp. OK ${yesNo(v["l$i.tempok"].orEmpty())} · " +
                             "Temp ${v["l$i.temp"]?.takeIf { it.isNotBlank() } ?: "–"} · " +
                             acceptText(v["l$i.accept"].orEmpty()),
                     )
