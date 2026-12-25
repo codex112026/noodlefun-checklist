@@ -132,12 +132,22 @@ await ok('Testmodus blockiert zentrale Daten und verlangt exakte E-Mail zum Been
   const activated = await j(await call('POST', '/api/activate', { body: { email, name: 'Testgeraet' } }));
   assert.equal(activated.permissions.testMode, true);
   const token = activated.token;
+  const config = await j(await admin('POST', '/api/admin/items/drinks', { name: 'Testmodus central config', attrs: {}, active: true }));
   const before = await env.DB.prepare('SELECT COUNT(*) AS n FROM entries WHERE deleted = 0').first();
   const pushed = await dev(token, 'POST', '/api/sync', { since: 0, entries: [{ id: '33333333-3333-4333-8333-333333333333', form: 'kuehl', t: 1700000000000, name: 'Test', v: {}, updatedAt: 999, deleted: false }], items: [{ list: 'cleaning', id: 'testitem', name: 'Test', attrs: {}, updatedAt: 999 }] });
   assert.equal(pushed.status, 200);
   const payload = await j(pushed);
   assert.equal(payload.testMode, true);
   assert.equal(payload.entries.length, 0);
+  assert.ok(payload.items.some(it => it.name === 'Testmodus central config'));
+  assert.ok(!payload.items.some(it => it.id === 'testitem'));
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM items WHERE id = ?').bind('testitem').first()).n, 0);
+  const changed = await j(await admin('POST', '/api/admin/items/drinks', { name: 'Updated central config', attrs: {}, active: true }));
+  const refresh = await j(await dev(token, 'POST', '/api/sync', { since: Number.MAX_SAFE_INTEGER }));
+  assert.ok(refresh.items.some(it => it.name === 'Updated central config'));
+  assert.equal(refresh.entries.length, 0);
+  await env.DB.prepare("DELETE FROM items WHERE name IN (?, ?)").bind("Testmodus central config", "Updated central config").run();
+
   const sigId = '55555555-5555-4555-8555-555555555555';
   assert.equal((await dev(token, 'PUT', '/api/sig/' + sigId, null, new Uint8Array(120).fill(1).buffer)).status, 403);
   assert.equal((await dev(token, 'POST', '/api/archive/2026-12_test_report.pdf', null, new TextEncoder().encode('%PDF-test').buffer)).status, 403);

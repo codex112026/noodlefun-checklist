@@ -86,14 +86,17 @@ class SyncManager(private val context: Context, private val store: Store) {
             if (!ackJson.optBoolean("testQuarantineReleased", false)) {
                 throw SyncException("Testdaten-Isolation noch nicht bestätigt. Bitte erneut synchronisieren. · 测试数据隔离尚未确认，请重试同步。")
             }
+            store.applyTestItems(parseItems(ackJson.getJSONArray("items")), restore = true)
+            store.syncCursor = 0L
+            store.lastPush = System.currentTimeMillis()
             store.pendingTestQuarantineAck = false
             store.lastSyncAt = System.currentTimeMillis()
             return@withContext SyncResult(0, 0, 0)
         }
 
         val pushSince = if (store.lastPush == 0L) 0L else store.lastPush - PUSH_OVERLAP_MS
-        val pushEntries = store.entriesToPush(pushSince)
-        val pushItems = store.itemsToPush(pushSince)
+        val pushEntries = if (store.permissionTestMode) emptyList() else store.entriesToPush(pushSince)
+        val pushItems = if (store.permissionTestMode) emptyList() else store.itemsToPush(pushSince)
 
         var since = store.syncCursor
         val entryChunks = pushEntries.chunked(200)
@@ -148,6 +151,11 @@ class SyncManager(private val context: Context, private val store: Store) {
 
             val remoteEntries = parseEntries(o.getJSONArray("entries"), pulledWithSig)
             val remoteItems = parseItems(o.getJSONArray("items"))
+            if (store.permissionTestMode) {
+                store.applyTestItems(remoteItems)
+                store.lastSyncAt = System.currentTimeMillis()
+                return@withContext SyncResult(0, 0, remoteItems.size)
+            }
             store.applyRemoteEntries(remoteEntries)
             store.applyRemoteItems(remoteItems)
             pulledEntries += remoteEntries.size

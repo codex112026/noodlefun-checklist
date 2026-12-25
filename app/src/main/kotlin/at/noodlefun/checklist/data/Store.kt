@@ -98,6 +98,7 @@ class Store(context: Context) {
     @Synchronized
     fun saveItem(key: String, item0: ManagedItem) {
         val item = item0.copy(updatedAt = System.currentTimeMillis())
+        if (permissionTestMode || pendingTestQuarantineAck) localOnlyItemKeys = localOnlyItemKeys + "$key:${item.id}"
         val current = _lists.value[key].orEmpty()
         val updated = if (current.any { it.id == item.id }) {
             current.map { if (it.id == item.id) item else it }
@@ -116,6 +117,7 @@ class Store(context: Context) {
      */
     @Synchronized
     fun deleteItem(key: String, id: String) {
+        if (permissionTestMode || pendingTestQuarantineAck) localOnlyItemKeys = localOnlyItemKeys + "$key:$id"
         val now = System.currentTimeMillis()
         val current = _lists.value[key].orEmpty()
         val updated = current.map {
@@ -186,6 +188,7 @@ class Store(context: Context) {
     }
 
     fun beginTestMode() {
+        prefs.edit().remove("testRemoteItems").apply()
         freezePendingLocalData()
         writeVersionMap("testBaselineEntries", allEntries.associate { it.id to it.updatedAt })
         writeVersionMap("testBaselineItems", _lists.value.flatMap { (key, items) -> items.map { "$key:${it.id}" to it.updatedAt } }.toMap())
@@ -279,6 +282,33 @@ class Store(context: Context) {
             saveLists(all)
             _lists.value = all
         }
+    }
+
+    /** Central changes win over local test edits only when the central version changes. */
+    @Synchronized
+    fun applyTestItems(remote: List<Pair<String, ManagedItem>>, restore: Boolean = false) {
+        val versions = readVersionMap("testRemoteItems").toMutableMap()
+        var all = _lists.value
+        val centralKeys = remote.map { (key, item) -> "$key:${item.id}" }.toSet()
+        if (restore) {
+            all = all.mapValues { (key, items) -> items.filter { "$key:${it.id}" !in localOnlyItemKeys || "$key:${it.id}" in centralKeys } }
+        }
+        for ((key, item) in remote) {
+            val k = "$key:${item.id}"
+            if (restore || versions[k] != item.updatedAt) {
+                val current = all[key].orEmpty()
+                all = all + (key to (if (current.any { it.id == item.id }) current.map { if (it.id == item.id) item else it } else current + item))
+                versions[k] = item.updatedAt
+                // Downloaded configuration must not become an upload on leaving test mode.
+                localOnlyItemKeys = localOnlyItemKeys + k
+            }
+        }
+        saveLists(all)
+        _lists.value = all
+        if (restore) {
+            localOnlyItemKeys = localOnlyItemKeys - centralKeys
+            prefs.edit().remove("testRemoteItems").apply()
+        } else writeVersionMap("testRemoteItems", versions)
     }
 
     fun signatureBytes(entryId: String): ByteArray? = signatureFile(entryId)?.readBytes()

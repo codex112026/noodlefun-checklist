@@ -263,18 +263,20 @@ async function sync(request, env, dev) {
   const now = Date.now();
   const base = now * 1000;
   if (dev.permissions.testMode) {
+    const rows = (await env.DB.prepare('SELECT list_key, id, name, attrs, active, deleted, updated_at FROM items ORDER BY list_key, id').all()).results;
     return json({ workspaceId: 'noodlefun-test-local', now, cursor: Number(body.since) || 0, more: false,
-      entries: [], items: [], deletedArchive: [], permissions: dev.permissions, testMode: true });
+      entries: [], items: rows.map(itemOut), deletedArchive: [], permissions: dev.permissions, testMode: true });
   }
-  if (dev.testModeQuarantine) {
+  if (dev.testModeQuarantine || body.completeTestQuarantine === true) {
     // Quarantine is sticky. A device may release it only with an explicit empty acknowledgement
     // after the client has permanently marked all test-period changes as local-only.
     const hasPayload = (Array.isArray(body.entries) && body.entries.length > 0) ||
       (Array.isArray(body.items) && body.items.length > 0);
     if (body.completeTestQuarantine === true && !hasPayload) {
       await env.DB.prepare('UPDATE devices SET test_mode_quarantine = 0 WHERE id = ?').bind(dev.id).run();
+      const rows = (await env.DB.prepare('SELECT list_key, id, name, attrs, active, deleted, updated_at FROM items ORDER BY list_key, id').all()).results;
       return json({ workspaceId: 'noodlefun', now, cursor: Number(body.since) || 0, more: false,
-        entries: [], items: [], deletedArchive: [], permissions: dev.permissions, testMode: false, testQuarantineReleased: true });
+        entries: [], items: rows.map(itemOut), deletedArchive: [], permissions: dev.permissions, testMode: false, testQuarantineReleased: true });
     }
     return json({ workspaceId: 'noodlefun-test-quarantine', now, cursor: Number(body.since) || 0, more: false,
       entries: [], items: [], deletedArchive: [], permissions: dev.permissions, testMode: false, testDataQuarantined: true });
@@ -584,7 +586,7 @@ async function handleApi(request, env, url) {
     if (method === 'PUT') {
       const dev = await authDevice(request, env);
       if (!dev) return fail(401, 'Geraet nicht gekoppelt');
-      if (dev.permissions.testMode) return fail(403, 'Testmodus: Dateien werden nicht ins zentrale System hochgeladen');
+      if (dev.permissions.testMode || dev.testModeQuarantine) return fail(403, 'Testmodus: Dateien werden nicht ins zentrale System hochgeladen');
       if (!dev.permissions.canFill && !dev.permissions.canEdit) return fail(403, 'Keine Berechtigung zum Schreiben');
       return putSignature(request, env, id);
     }
@@ -592,7 +594,7 @@ async function handleApi(request, env, url) {
       const dev = await authDevice(request, env);
       const ok = dev || (await hasSession(request, env));
       if (!ok) return fail(401, 'Nicht angemeldet');
-      if (dev && dev.permissions.testMode) return fail(403, 'Testmodus: zentrale Dateien sind isoliert');
+      if (dev && (dev.permissions.testMode || dev.testModeQuarantine)) return fail(403, 'Testmodus: zentrale Dateien sind isoliert');
       if (dev && !dev.permissions.canExport) return fail(403, 'Keine Leseberechtigung');
       return getSignature(env, id);
     }
@@ -601,7 +603,7 @@ async function handleApi(request, env, url) {
   if ((m = path.match(/^\/api\/archive\/([^/]+)$/)) && method === 'POST') {
     const dev = await authDevice(request, env);
     if (!dev) return fail(401, 'Geraet nicht gekoppelt');
-    if (dev.permissions.testMode) return fail(403, 'Testmodus: PDF-Archiv-Upload ist deaktiviert');
+    if (dev.permissions.testMode || dev.testModeQuarantine) return fail(403, 'Testmodus: PDF-Archiv-Upload ist deaktiviert');
     if (!dev.permissions.canExport) return fail(403, 'Keine Berechtigung zum Exportieren');
     return uploadArchive(request, env, decodeURIComponent(m[1]));
   }
