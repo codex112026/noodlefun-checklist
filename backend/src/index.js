@@ -1,3 +1,4 @@
+import {adminHomeDrop, mobileHomeDrop, cleanHomeDropLogs} from './homedrop.js';
 // NF Checkliste – Backend (Cloudflare Worker + D1 + R2)
 // - Handy-App synchronisiert ueber /api/sync (Geraete-Token)
 // - Web-Verwaltung (public/) nutzt /api/admin/* (Passwort + Session-Cookie)
@@ -381,6 +382,7 @@ async function adminRoutes(request, env, url, path, method) {
   let m;
 
   if (path === '/api/admin/me') return json({ ok: true });
+  if (path.startsWith('/api/admin/homedrop/')) return adminHomeDrop(request, env, path, method);
 
   if (path === '/api/admin/emails' && method === 'GET') {
     const rows = (await env.DB.prepare(
@@ -430,7 +432,7 @@ async function adminRoutes(request, env, url, path, method) {
 
 
   if (path === '/api/admin/devices' && method === 'GET') {
-    const rows = (await env.DB.prepare('SELECT id, name, email, created_at, last_seen, revoked FROM devices ORDER BY created_at DESC').all()).results;
+    const rows = (await env.DB.prepare('SELECT id, name, email, created_at, last_seen, revoked, homedrop_allowed FROM devices ORDER BY created_at DESC').all()).results;
     return json({ devices: rows });
   }
   if ((m = path.match(/^\/api\/admin\/devices\/([0-9a-f-]{36})\/revoke$/)) && method === 'POST') {
@@ -575,6 +577,12 @@ async function handleApi(request, env, url) {
   if (path === '/api/logout' && method === 'POST') return logout();
   if (path === '/api/activate' && method === 'POST') return activateDevice(request, env);
 
+  if (path.startsWith('/api/homedrop/')) {
+    const dev = await authDevice(request, env);
+    if (!dev) return fail(401, 'Geraet nicht gekoppelt');
+    return mobileHomeDrop(request, env, dev, path, method);
+  }
+
   if (path === '/api/sync' && method === 'POST') {
     const dev = await authDevice(request, env);
     if (!dev) return fail(401, 'Geraet nicht gekoppelt');
@@ -614,6 +622,7 @@ async function handleApi(request, env, url) {
 }
 
 export default {
+  async scheduled(controller, env) { await cleanHomeDropLogs(env); },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);

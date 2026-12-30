@@ -1,3 +1,7 @@
+## 2026-12-30 · HomeDrop 文档接入（开发中、未发布）
+
+- 官方多页扫描 / 本地 OCR、PDF 原件与可靠上传队列、集中加密配置、设备独立接入确认、30 天上传日志；保留原业务流程和构建工作流。实际 APK 构建和实机验收待完成。
+
 # Changelog
 
 ## Email activation onboarding

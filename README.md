@@ -87,3 +87,7 @@ Alle autorisierten Geräte arbeiten im gemeinsamen Workspace `noodlefun`. Checkl
 
 ## V15 – 本表设置权限
 后台邮箱权限新增“本表设置 / Formular-Einstellungen”。默认关闭；授权邮箱的所有设备共享此权限。数据库迁移：`0004_email_form_settings_permission.sql`。
+
+## HomeDrop Dokumenttransfer (in Entwicklung)
+
+Siehe [HOMEDROP-DEVELOPMENT.md](HOMEDROP-DEVELOPMENT.md). Die bestehenden GitHub Actions-Workflows bleiben unverändert.

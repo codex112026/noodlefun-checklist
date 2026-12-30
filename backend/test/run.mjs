@@ -12,6 +12,7 @@ function makeD1() {
   db.exec(readFileSync(new URL('../migrations/0004_email_form_settings_permission.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0005_email_test_mode.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0006_device_test_quarantine.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0007_homedrop.sql', import.meta.url), 'utf8'));
   db.exec("UPDATE authorized_emails SET can_manage_forms = 1 WHERE email = 'Shuhui@example.com'");
   const wrap = (sql) => {
     const stmt = db.prepare(sql);
@@ -338,6 +339,57 @@ await ok('Admin kann alle zentralen Eintraege nur mit exaktem Bestaetigungstext 
   assert.equal(r.status, 200);
   const active = await env.DB.prepare('SELECT COUNT(*) AS n FROM entries WHERE deleted = 0').first();
   assert.equal(active.n, 0);
+});
+
+await ok('HomeDrop: approved devices share encrypted config; new/revoked/test device denied', async () => {
+  const email='homedrop-test@example.com';
+  await admin('POST','/api/admin/emails',{email});
+  await admin('POST','/api/admin/emails/'+email+'/permissions',{canView:true,canFill:true,visibleForms:['wareneingang']});
+  const A=await j(await call('POST','/api/activate',{body:{email,name:'HD A'}}));
+  const B=await j(await call('POST','/api/activate',{body:{email,name:'HD B'}}));
+  const config={baseUrl:'https://homedrop.example.com',applicationId:'checklist',token:'a'.repeat(64),naming:{date:'yy-MM-dd',separator:'_',order:'date-supplier-type'},keepDays:0};
+  assert.equal((await admin('PUT','/api/admin/homedrop/config',config)).status,200);
+  const adminConfig=await j(await admin('GET','/api/admin/homedrop/config'));
+  assert.equal(adminConfig.token,undefined);
+  assert.equal(adminConfig.tokenConfigured,true);
+  const realFetch=globalThis.fetch;
+  try {
+    globalThis.fetch=async (url, opts)=>{
+      assert.equal(url,config.baseUrl+'/api/v1/apps/checklist/health');
+      assert.equal(opts.headers.authorization,'Bearer '+config.token);
+      assert.equal(opts.redirect,'error');
+      return new Response(JSON.stringify({applicationId:'checklist',available:true}),{status:200});
+    };
+    assert.equal((await admin('POST','/api/admin/homedrop/test')).status,200);
+    globalThis.fetch=async()=>new Response(JSON.stringify({applicationId:'wrong',available:true}),{status:200});
+    assert.equal((await admin('POST','/api/admin/homedrop/test')).status,502);
+  } finally { globalThis.fetch=realFetch; }
+
+  const dbConfig=await env.DB.prepare('SELECT * FROM homedrop_config').first();
+  assert.ok(!JSON.stringify(dbConfig).includes(config.token));
+  assert.equal((await dev(A.token,'GET','/api/homedrop/config')).status,403);
+  assert.equal((await admin('PUT','/api/admin/homedrop/devices/'+A.deviceId,{allowed:true})).status,200);
+  assert.equal((await admin('PUT','/api/admin/homedrop/devices/'+B.deviceId,{allowed:true})).status,200);
+  for(const d of [A,B]) assert.equal((await j(await dev(d.token,'GET','/api/homedrop/config'))).token,config.token);
+  const imposter=await j(await call('POST','/api/activate',{body:{email,name:'HD A'}}));
+  assert.equal((await dev(imposter.token,'GET','/api/homedrop/config')).status,403);
+  assert.equal((await admin('PUT','/api/admin/homedrop/config',{...config,baseUrl:'https://changed.example.com',token:''})).status,400);
+  assert.equal((await admin('PUT','/api/admin/homedrop/config',{...config,baseUrl:'http://homedrop.example.com'})).status,400);
+  const renewed={...config,token:'b'.repeat(64)};
+  assert.equal((await admin('PUT','/api/admin/homedrop/config',renewed)).status,200);
+  assert.equal((await j(await dev(B.token,'GET','/api/homedrop/config'))).token,renewed.token);
+  const log={id:crypto.randomUUID(),name:'26-12-30_METRO_LS-123.pdf',time:Date.now(),result:'uploaded',reason:''};
+  for(let i=0;i<2;i++)assert.equal((await dev(A.token,'POST','/api/homedrop/logs',{logs:[log]})).status,200);
+  assert.equal((await j(await admin('GET','/api/admin/homedrop/logs'))).logs.length,1);
+  assert.equal((await dev(A.token,'POST','/api/homedrop/logs',{logs:[{...log,id:crypto.randomUUID(),reason:renewed.token}]})).status,400);
+  const old=Date.now()-31*86400000;
+  await env.DB.prepare('INSERT INTO homedrop_upload_logs(device,id,name,time,result,reason,received_at) VALUES(?,?,?,?,?,?,?)').bind(A.deviceId,crypto.randomUUID(),log.name,old,'failed','network',old).run();
+  await worker.scheduled({},env);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM homedrop_upload_logs').first()).n,1);
+  await admin('POST','/api/admin/devices/'+A.deviceId+'/revoke');
+  assert.equal((await dev(A.token,'GET','/api/homedrop/config')).status,401);
+  await admin('POST','/api/admin/emails/'+email+'/permissions',{canView:true,canFill:true,visibleForms:['wareneingang'],testMode:true});
+  assert.equal((await dev(B.token,'GET','/api/homedrop/config')).status,403);
 });
 
 await ok('logout loescht Cookie', async () => {

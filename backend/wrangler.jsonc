@@ -21,5 +21,6 @@
       "bucket_name": "nf-checklist-files"
     }
   ],
+  "triggers": { "crons": ["15 3 * * *"] },
   "observability": { "enabled": true }
 }

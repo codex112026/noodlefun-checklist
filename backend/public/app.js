@@ -436,8 +436,13 @@ async function viewDevices() {
     <h2>Geräte · 设备</h2>
     <p class="muted">Geräte werden durch eine freigegebene E-Mail-Adresse aktiviert. Einzelne Geräte können hier separat gesperrt werden. · 设备通过授权邮箱激活，也可以在这里单独撤销某台设备。</p>
     <table><thead><tr><th>Gerät · 设备</th><th>E-Mail</th><th>Aktiviert</th><th>Zuletzt aktiv</th><th>Status</th><th></th></tr></thead><tbody>${
-      devices.map((d) => `<tr><td>${esc(d.name)}</td><td>${esc(d.email || '–')}</td><td>${fmtDT(d.created_at)}</td><td>${d.last_seen ? fmtDT(d.last_seen) : '–'}</td><td>${d.revoked ? '<span class="warn">gesperrt</span>' : 'aktiv'}</td><td>${d.revoked ? '' : `<button class="danger" data-rev="${d.id}">Sperren · 停用</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Noch keine Geräte. · 暂无设备。</td></tr>'
+      devices.map((d) => `<tr><td>${esc(d.name)}<br><small class="muted">${esc(d.id)}</small></td><td>${esc(d.email || '–')}</td><td>${fmtDT(d.created_at)}</td><td>${d.last_seen ? fmtDT(d.last_seen) : '–'}</td><td>${d.revoked ? '<span class="warn">gesperrt</span>' : 'aktiv'}</td><td>${d.revoked ? '' : `<button data-hd="${esc(d.id)}" data-allowed="${d.homedrop_allowed ? 0 : 1}">${d.homedrop_allowed ? "HomeDrop entziehen · 撤销接入" : "HomeDrop erlauben · 允许接入"}</button> <button class="danger" data-rev="${d.id}">Sperren · 停用</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Noch keine Geräte. · 暂无设备。</td></tr>'
     }</tbody></table>`;
+  document.querySelectorAll('[data-hd]').forEach(b=>b.onclick=async()=>{
+    const allowed=b.dataset.allowed==='1';
+    if(!confirm(allowed?'Geräte-ID am Handy prüfen und HomeDrop freigeben? · 核对手机设备 ID 后授权？':'HomeDrop-Zugriff sperren? Bereits bekannte Token ggf. in HomeDrop rotieren. · 撤销接入？如有泄露请在 HomeDrop 轮换 Token。'))return;
+    try{await api('/api/admin/homedrop/devices/'+b.dataset.hd,{method:'PUT',body:{allowed}});viewDevices()}catch(e){alert(e.message)}
+  });
   document.querySelectorAll('[data-rev]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('Gerät sperren? Es kann dann nicht mehr synchronisieren. · 停用该设备？之后它无法再同步。')) return;
     await api(`/api/admin/devices/${b.dataset.rev}/revoke`, { method: 'POST' });
@@ -445,7 +450,34 @@ async function viewDevices() {
   }));
 }
 
-const VIEWS = { entries: viewEntries, lists: viewLists, archive: viewArchive, export: viewExport, emails: viewEmails, devices: viewDevices };
+async function viewHomeDrop(){
+  const cfg=await api('/api/admin/homedrop/config');
+  const logs=await api('/api/admin/homedrop/logs');
+  if(state.tab!=='homedrop')return;
+  $('#view').innerHTML=`<h2>HomeDrop · 文档传输</h2>
+  <form id="hdConfig" class="card">
+   <label>Server (HTTPS)<input id="hdBase" type="url" required value="${esc(cfg.baseUrl)}" placeholder="https://drop.example.com"></label>
+   <label>Application ID<input id="hdApp" required value="${esc(cfg.applicationId)}"></label>
+   <label>API Token<input id="hdToken" type="password" autocomplete="new-password" placeholder="${cfg.tokenConfigured?'Gespeichert · 已配置':'Token'}"></label>
+   <p class="muted">Nur bei Änderung eingeben; Geräte unter Geräte freigeben. · 修改时才输入；在设备页授权手机。</p>
+   <div class="bar"><label>Datum · 日期<select id="hdDate"><option>yy-MM-dd</option><option>yyyy-MM-dd</option><option>dd-MM-yy</option></select></label>
+   <label>Trennzeichen · 分隔符<select id="hdSep"><option>_</option><option>-</option></select></label>
+   <label>Reihenfolge · 顺序<select id="hdOrder"><option value="date-supplier-type">Datum – Lieferant – Beleg</option><option value="supplier-date-type">Lieferant – Datum – Beleg</option><option value="supplier-type-date">Lieferant – Beleg – Datum</option></select></label>
+   <label>PDF lokal behalten · 本地保留<select id="hdKeep"><option value="0">Unbegrenzt · 永久</option><option value="30">30 Tage</option><option value="90">90 Tage</option><option value="365">365 Tage</option></select></label></div>
+   <p id="hdPreview"></p><div class="bar"><button type="submit">Speichern · 保存</button><button type="button" class="secondary" id="hdTest">Verbindung testen · 测试连接</button></div><p id="hdMessage" role="status"></p>
+  </form><h3>Upload-Protokoll · 上传日志</h3><p class="muted">30 Tage · ${logs.lastSync?'Zuletzt synchronisiert: '+fmtDT(logs.lastSync):'Noch keine Daten · 暂无记录'}</p>
+  <div style="overflow:auto"><table><thead><tr><th>Datei · 文件</th><th>Zeit · 时间</th><th>Status</th><th>Grund · 原因</th></tr></thead><tbody>${logs.logs.map(l=>`<tr><td>${esc(l.name)}</td><td>${fmtDT(l.time)}</td><td>${l.result==='uploaded'?'Gespeichert · 已上传':'Fehler · 失败'}</td><td>${esc(l.reason||'–')}</td></tr>`).join('')||'<tr><td colspan="4">Keine Einträge · 暂无记录</td></tr>'}</tbody></table></div>`;
+  $('#hdDate').value=cfg.naming.date;$('#hdSep').value=cfg.naming.separator;$('#hdOrder').value=cfg.naming.order;
+  if(![0,30,90,365].includes(cfg.keepDays)){const o=document.createElement('option');o.value=String(cfg.keepDays);o.textContent=cfg.keepDays+' Tage';$('#hdKeep').append(o)}
+  $('#hdKeep').value=String(cfg.keepDays);
+  const naming=()=>({date:$('#hdDate').value,separator:$('#hdSep').value,order:$('#hdOrder').value});
+  const preview=()=>{const n=naming();const d=new Date();const date=n.date==='dd-MM-yy'?`${pad(d.getDate())}-${pad(d.getMonth()+1)}-${String(d.getFullYear()).slice(-2)}`:`${n.date==='yy-MM-dd'?String(d.getFullYear()).slice(-2):d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;$('#hdPreview').textContent=n.order.split('-').map(x=>({date,supplier:'METRO',type:'LS-123456'})[x]).join(n.separator)+'.pdf'};
+  ['hdDate','hdSep','hdOrder'].forEach(id=>$('#'+id).onchange=preview);preview();
+  $('#hdConfig').onsubmit=async e=>{e.preventDefault();const msg=$('#hdMessage');try{await api('/api/admin/homedrop/config',{method:'PUT',body:{baseUrl:$('#hdBase').value,applicationId:$('#hdApp').value,token:$('#hdToken').value,naming:naming(),keepDays:Number($('#hdKeep').value)}});$('#hdToken').value='';msg.textContent='Gespeichert · 已保存'}catch(err){msg.textContent=err.message}};
+  $('#hdTest').onclick=async()=>{const msg=$('#hdMessage');msg.textContent='Prüfe… · 检测中';try{await api('/api/admin/homedrop/test',{method:'POST'});msg.textContent='Verbindung OK · 连接正常'}catch(err){msg.textContent=err.message}};
+}
+
+const VIEWS = { entries: viewEntries, lists: viewLists, archive: viewArchive, export: viewExport, emails: viewEmails, devices: viewDevices, homedrop: viewHomeDrop };
 
 function openTab(tab) {
   state.tab = tab;

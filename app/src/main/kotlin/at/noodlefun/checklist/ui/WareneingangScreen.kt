@@ -123,6 +123,7 @@ fun WareneingangScreen(vm: AppViewModel) {
             )
         }
         HistoryChips(hist.suppliers) { d["supplier"] = it }
+        DocumentScanSection(vm, d, hist.suppliers)
 
         for (i in 0 until n) {
             HeaderCard(title = "Kontrolle · 验收检查", icon = Li.Package, ghost = Li.PackageOpen) {

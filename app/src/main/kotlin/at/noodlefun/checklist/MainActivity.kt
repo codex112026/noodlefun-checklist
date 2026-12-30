@@ -30,5 +30,6 @@ class MainActivity : ComponentActivity() {
         updateViewModel.onResume()
         appViewModel.checkArchive()
         appViewModel.syncIfDue()
+        at.noodlefun.checklist.documents.DocumentUploadWorker.schedule(applicationContext)
     }
 }

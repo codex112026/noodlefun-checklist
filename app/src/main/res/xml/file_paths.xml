@@ -4,4 +4,6 @@
     <cache-path name="pdfs" path="pdfs/" />
     <files-path name="archive" path="archive/" />
     <files-path name="exports" path="exports/" />
+    <external-files-path name="scan_documents" path="Documents/Noodlefun/" />
+    <files-path name="scan_documents_fallback" path="documents/Noodlefun/" />
 </paths>

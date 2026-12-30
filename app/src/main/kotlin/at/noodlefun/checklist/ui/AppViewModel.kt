@@ -122,6 +122,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val r = syncManager.syncNow()
             syncStatus = "Synchronisiert ✓ ${fmtDateTime(System.currentTimeMillis())} · ↑${r.pushedEntries} ↓${r.pulledEntries}"
             archiveTick++
+            at.noodlefun.checklist.documents.DocumentUploadWorker.schedule(getApplication())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
