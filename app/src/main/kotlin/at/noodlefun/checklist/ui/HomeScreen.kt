@@ -19,13 +19,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -99,7 +96,7 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
         if (visible.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    "Alle Tabellen sind ausgeblendet. Einblenden unter Einstellungen → Tabellen ein-/ausblenden. · 所有表格都已隐藏，可在 设置 → 显示/隐藏表格 中恢复。",
+                    "Keine sichtbaren Tabellen. Einstellungen → Tabellen einblenden. · 表格已隐藏，可在设置中恢复。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -121,7 +118,7 @@ fun HomeScreen(vm: AppViewModel, update: UpdateUiState, onShowUpdate: () -> Unit
                     onClick = { vm.go(Route.Settings) },
                     neutralBorder = true,
                 )
-                TextButton(onClick = { vm.go(Route.Info) }) { Text("Info & Update · 信息与更新") }
+                NfTextButton(onClick = { vm.go(Route.Info) }) { Text("Info & Update · 信息与更新") }
             }
         }
     }
@@ -173,7 +170,7 @@ private fun UpdateBanner(versionName: String, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onPrimary,
                 fontWeight = FontWeight.SemiBold,
             )
-            Button(onClick = onClick) { Text("Anzeigen · 查看") }
+            NfButton(onClick = onClick) { Text("Anzeigen · 查看") }
         }
     }
 }

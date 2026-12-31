@@ -4,11 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -76,15 +74,15 @@ fun UpdateDialog(
         confirmButton = {
             when (state.phase) {
                 Phase.Downloading ->
-                    Button(onClick = {}, enabled = false) { Text("Wird geladen … · 下载中…") }
+                    NfButton(onClick = {}, enabled = false) { Text("Wird geladen … · 下载中…") }
                 Phase.ReadyToInstall ->
-                    Button(onClick = onInstall) { Text("Installieren · 安装") }
+                    NfButton(onClick = onInstall) { Text("Installieren · 安装") }
                 else ->
-                    Button(onClick = onUpdate) { Text("Jetzt aktualisieren · 立即更新") }
+                    NfButton(onClick = onUpdate) { Text("Jetzt aktualisieren · 立即更新") }
             }
         },
         dismissButton = {
-            if (canDismiss) TextButton(onClick = onLater) { Text("Später · 稍后") }
+            if (canDismiss) NfTextButton(onClick = onLater) { Text("Später · 稍后") }
         },
     )
 }

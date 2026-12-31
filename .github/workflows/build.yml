@@ -1,22 +1,25 @@
 name: Build and Release APK
 
-# Wie bei xiaozhangben: jeder Push auf main baut eine signierte APK und
-# veroeffentlicht sie als GitHub Release "v<Build-Nummer>".
+# Manual build; separate publishing authorization.
 # Build-Nummer = versionCode. Die App vergleicht sie mit der neuesten Release.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'brand/**'
-      - 'backend/**'
   workflow_dispatch:
+    inputs:
+      bella_do_it:
+        description: Bella Do It
+        type: boolean
+        default: false
+      publish:
+        description: Authorize official publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: ${{ inputs.bella_do_it }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +64,12 @@ jobs:
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
           "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noodlefun-checklist-apk
+          path: app/build/outputs/apk/release/app-release.apk
       - name: Release veroeffentlichen
+        if: ${{ inputs.publish }}
         env:
           GH_TOKEN: ${{ github.token }}
           MSG: ${{ github.event.head_commit.message }}

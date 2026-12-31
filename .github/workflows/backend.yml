@@ -1,15 +1,22 @@
 
 name: Deploy Backend
 
-# Bei jeder Aenderung im Ordner backend/ wird das Backend (Cloudflare Worker) neu veroeffentlicht.
+# Manual deployment only; explicit production authorization.
 on:
-  push:
-    branches: [main]
-    paths: ['backend/**']
   workflow_dispatch:
+    inputs:
+      bella_do_it:
+        description: Bella Do It
+        type: boolean
+        default: false
+      deploy:
+        description: Authorize production backend deployment
+        type: boolean
+        default: false
 
 jobs:
   deploy:
+    if: ${{ inputs.bella_do_it && inputs.deploy }}
     runs-on: ubuntu-latest
 
     steps:

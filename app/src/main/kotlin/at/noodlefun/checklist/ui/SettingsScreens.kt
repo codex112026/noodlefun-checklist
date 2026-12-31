@@ -9,11 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -87,13 +84,13 @@ private fun specOf(key: String): ListSpec = when (key) {
 fun SettingsScreen(vm: AppViewModel) {
     FormScreen("Einstellungen", "设置", onBack = vm::back) {
         Text(
-            "Listen verwalten. Deaktivierte Einträge bleiben im Verlauf erhalten. · 管理列表；停用的项目仍保留在历史记录中。",
+            "Deaktivierte Einträge bleiben im Verlauf. · 停用不影响历史记录。",
             style = MaterialTheme.typography.bodySmall,
         )
-        Button(onClick = { vm.go(Route.ModuleVisibility) }, modifier = Modifier.fillMaxWidth()) {
+        NfButton(onClick = { vm.go(Route.ModuleVisibility) }, modifier = Modifier.fillMaxWidth()) {
             Text("Tabellen ein-/ausblenden · 显示/隐藏表格")
         }
-        Button(onClick = { vm.go(Route.Sync) }, modifier = Modifier.fillMaxWidth()) {
+        NfButton(onClick = { vm.go(Route.Sync) }, modifier = Modifier.fillMaxWidth()) {
             Text("Synchronisierung (Backend) · 同步（网页后台）")
         }
     }
@@ -109,7 +106,7 @@ fun ListEditScreen(vm: AppViewModel, key: String, freqFilter: String? = null) {
     FormScreen(spec.de, spec.zh, onBack = vm::back) {
         if (key == ListKeys.CLEANING) {
             Text(
-                "Jede Häufigkeit wird getrennt verwaltet. In der täglichen Kontrolle erscheinen nur Aufgaben des ausgewählten Zeitraums. · 每个周期独立管理；日常检查只显示所选周期的项目。",
+                "Aufgaben nach Häufigkeit verwalten. · 按周期管理项目。",
                 style = MaterialTheme.typography.bodySmall,
             )
             val allGroups = listOf(
@@ -129,7 +126,7 @@ fun ListEditScreen(vm: AppViewModel, key: String, freqFilter: String? = null) {
             }
             for ((freq, heading) in groups) {
                 SectionTitle(heading)
-                OutlinedButton(
+                NfOutlinedButton(
                     onClick = {
                         editing = ManagedItem(vm.store.newItemId(key), "", mapOf("freq" to freq), true)
                     },
@@ -146,7 +143,7 @@ fun ListEditScreen(vm: AppViewModel, key: String, freqFilter: String? = null) {
                                 Text(itm.name + if (itm.active) "" else "  (deaktiviert · 已停用)", fontWeight = FontWeight.SemiBold)
                                 Text("${itm.attr("how").takeIf { it.isNotBlank() } ?: "Methode nicht festgelegt"}", style = MaterialTheme.typography.bodySmall)
                             }
-                            TextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
+                            NfTextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
                         }
                     }
                 }
@@ -154,19 +151,19 @@ fun ListEditScreen(vm: AppViewModel, key: String, freqFilter: String? = null) {
             val unassigned = items.filter { groupOf(it.attr("freq")) == "" }
             if (freqFilter == null && unassigned.isNotEmpty()) {
                 SectionTitle("Weitere / nicht zugeordnet · 其他/未分类")
-                Text("Diese Aufgaben erscheinen nicht in den täglichen, wöchentlichen oder monatlichen Prüfungen, bis eine Häufigkeit festgelegt ist. · 设置频率前，这些项目不会出现在周期检查中。", style = MaterialTheme.typography.bodySmall)
+                Text("Ohne Häufigkeit keine Anzeige in der Checkliste. · 未设置周期的项目不参与检查。", style = MaterialTheme.typography.bodySmall)
                 for (itm in unassigned) {
                     SectionCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(itm.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                            TextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
+                            NfTextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
                         }
                     }
                 }
-                OutlinedButton(onClick = { editing = ManagedItem(vm.store.newItemId(key), "", emptyMap(), true) }, modifier = Modifier.fillMaxWidth()) { Text(spec.addLabel) }
+                NfOutlinedButton(onClick = { editing = ManagedItem(vm.store.newItemId(key), "", emptyMap(), true) }, modifier = Modifier.fillMaxWidth()) { Text(spec.addLabel) }
             }
         } else {
-            Button(
+            NfButton(
                 onClick = { editing = ManagedItem(vm.store.newItemId(key), "", emptyMap(), true) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(spec.addLabel) }
@@ -178,7 +175,7 @@ fun ListEditScreen(vm: AppViewModel, key: String, freqFilter: String? = null) {
                             val sub = if (key == ListKeys.DEVICES) "Soll: ${Logic.sollText(itm)}" else ""
                             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall)
                         }
-                        TextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
+                        NfTextButton(onClick = { editing = itm }) { Text("Bearbeiten · 编辑") }
                     }
                 }
             }
@@ -238,19 +235,19 @@ private fun EditDialog(
                 }
                 CheckRow(checked = active, onChange = { active = it }) { Text("Aktiv · 启用") }
                 if (onDelete != null) {
-                    TextButton(onClick = { confirmDelete = true }) {
+                    NfTextButton(onClick = { confirmDelete = true }) {
                         Text("Eintrag löschen · 删除此项", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         },
         confirmButton = {
-            Button(
+            NfButton(
                 enabled = name.isNotBlank(),
                 onClick = { onSave(ManagedItem(item.id, name.trim(), attrs.toMap(), active)) },
             ) { Text("Speichern · 保存") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen · 取消") } },
+        dismissButton = { NfTextButton(onClick = onDismiss) { Text("Abbrechen · 取消") } },
     )
 
     if (confirmDelete && onDelete != null) {
@@ -264,12 +261,12 @@ private fun EditDialog(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                NfTextButton(onClick = {
                     confirmDelete = false
                     onDelete()
                 }) { Text("Löschen · 删除", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen · 取消") } },
+            dismissButton = { NfTextButton(onClick = { confirmDelete = false }) { Text("Abbrechen · 取消") } },
         )
     }
 }

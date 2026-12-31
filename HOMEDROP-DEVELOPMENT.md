@@ -1,3 +1,14 @@
+# 2026-12-31 · R2 复审修复与文字精简（候选）
+
+参见 [复审开发及升级说明](docs/REVIEW-R2.md) 与 [Android 22 项文字精简](docs/REVIEW-R2-文字精简.md)。未完成全量 Android 构建、不发布、不部署。以下是历次记录。
+
+## 2026-12-31 · 18 项需求补齐
+后台视觉基准 Checkliste-Admin-Preview.html SHA-256 `77357c56724874ed42c0a89986f0636603c35945cd2629289a787540df5b9c2d`；采用其实际样式与侧栏、深浅色主题，同时保留 HomeDrop 页及真实后端请求。不使用 Demo 的模拟业务。测试模式扫描存入独立 test- 作用域，保留本地 PDF 并拒绝向正式服务发送；退出测试模式不自动转移历史。客户端配置解析同时接受合法 hd_ 与旧格式。原工作流、签名、版本分配及部署方式未改；在原 CI 或具备 Google Maven 缓存的环境完成 Gradle 编译和设备验收后才可部署。
+
+## 2026-12-31 凭证同步修复
+
+HomeDrop 新生成的 `hd_` 前缀凭证此前被 Checklist 保存校验拒绝，提示 Neuer HomeDrop-Token erforderlich。当前允许合法前缀以及历史格式，并保留完整凭证；保存时留空只在已配置且无需更改凭证时复用。先部署更新的 Worker，再在原配置页保存当前有效 API Token、测试连接；已授权手机自动同步。不要将 Token 发到聊天、日志或源码。原有工作流不变。
+
 # HomeDrop 文档传输 · 开发说明与检查点
 
 本轮保留原 Checklist 包名、业务验收记录、签名、PDF 归档及 Backend 同步机制。原三个 GitHub workflow 保持逐文件不变。不执行 Actions 或部署；现有 backend.yml 会在 main 下 backend 文件变化时部署，故本次不推送 main 或创建 PR。

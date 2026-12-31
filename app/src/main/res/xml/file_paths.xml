@@ -5,5 +5,7 @@
     <files-path name="archive" path="archive/" />
     <files-path name="exports" path="exports/" />
     <external-files-path name="scan_documents" path="Documents/Noodlefun/" />
+    <external-files-path name="scan_test_documents" path="Documents/Noodlefun-Test/" />
     <files-path name="scan_documents_fallback" path="documents/Noodlefun/" />
+    <files-path name="scan_test_documents_fallback" path="documents/Noodlefun-Test/" />
 </paths>

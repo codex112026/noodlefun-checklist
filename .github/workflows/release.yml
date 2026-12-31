@@ -1,10 +1,21 @@
 name: Release
 
-# Startet mit einem Tag wie v1.0.0:
-#   git tag v1.0.0 && git push origin v1.0.0
+# Manually build an existing tag. Publication is separately authorized.
 on:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      bella_do_it:
+        description: Bella Do It
+        type: boolean
+        default: false
+      publish:
+        description: Authorize official publishing
+        type: boolean
+        default: false
+      tag:
+        description: Existing release tag (vMAJOR.MINOR.PATCH)
+        type: string
+        required: true
 
 permissions:
   contents: write
@@ -14,9 +25,17 @@ env:
 
 jobs:
   release:
+    if: ${{ inputs.bella_do_it }}
     runs-on: ubuntu-latest
     steps:
+      - name: Validate release tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
 
       - name: Pruefen, ob Konfiguration vorhanden ist
         run: |
@@ -26,8 +45,10 @@ jobs:
 
       - name: Version aus Tag berechnen
         id: ver
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          VER="${GITHUB_REF_NAME#v}"
+          VER="${RELEASE_TAG#v}"
           if ! [[ "$VER" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
             echo "Tag muss vMAJOR.MINOR.PATCH heissen, z.B. v1.0.0"; exit 1
           fi
@@ -87,7 +108,12 @@ jobs:
           cp cloudflare/_headers dist/_headers
           cat dist/version.json
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noodlefun-checklist-dist
+          path: dist/
       - name: Cloudflare-Pages-Projekt anlegen (falls noch nicht vorhanden)
+        if: ${{ inputs.publish }}
         uses: cloudflare/wrangler-action@v3
         continue-on-error: true
         with:
@@ -96,6 +122,7 @@ jobs:
           command: pages project create noodlefun-checklist --production-branch=main
 
       - name: Auf Cloudflare Pages veroeffentlichen
+        if: ${{ inputs.publish }}
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -103,6 +130,8 @@ jobs:
           command: pages deploy dist --project-name=noodlefun-checklist --branch=main
 
       - name: APK zusaetzlich als GitHub-Release sichern
+        if: ${{ inputs.publish }}
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.apk
+          tag_name: ${{ inputs.tag }}

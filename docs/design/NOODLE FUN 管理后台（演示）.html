@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOODLE FUN 管理后台（演示）</title>
+<meta name="claude:search" content="NOODLE FUN 检查表管理后台的界面演示，使用示例数据。可切换记录、列表、PDF 归档、导出、邮箱授权和设备页面，中德双语，红色品牌风格。">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--red:#aa0d0c;--side:#7d0807;--bg:#f6f5f4;--card:#fff;--ink:#241a19;--mute:#7a6d6b;--line:#e7e1df;--ok:#1f7a4d;--okbg:#e3f2e9;--badbg:#fbe6e4;--bad:#aa0d0c;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#181312;--card:#221b1a;--ink:#f1e9e7;--mute:#a99c99;--line:#3a2f2d;--side:#4a0b0a;--ok:#7fd3a5;--okbg:#153526;--badbg:#451917;--bad:#ff8a80}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#181312;--card:#221b1a;--ink:#f1e9e7;--mute:#a99c99;--line:#3a2f2d;--side:#4a0b0a;--ok:#7fd3a5;--okbg:#153526;--badbg:#451917;--bad:#ff8a80}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 Barlow,"Noto Sans SC",system-ui,sans-serif}
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+aside{background:var(--side);color:#fff;padding:22px 12px}
+.brand{font:700 22px Barlow,sans-serif;padding:0 10px}.brand small{display:block;font:400 12px "Noto Sans SC",sans-serif;opacity:.75}
+nav{display:flex;flex-direction:column;gap:2px;margin-top:22px}
+nav button{all:unset;cursor:pointer;padding:9px 12px;border-radius:8px}nav button small{display:block;font-size:11px;opacity:.65}
+nav button:hover{background:#ffffff1a}nav .on{background:#fff;color:#8b0a09;font-weight:700}
+main{padding:28px clamp(14px,3vw,36px);max-width:1080px;width:100%}
+h1{margin:0;font-size:24px}.sub{color:var(--mute);margin:2px 0 20px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow-x:auto}
+.pad{padding:16px}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-bottom:20px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.tile b{display:block}.tile span{font-size:12px;color:var(--ok)}
+.tile.due{background:var(--badbg);border-color:var(--bad)}.tile.due span{color:var(--bad);font-weight:700}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}.bar .end{margin-left:auto}
+input,select,button.btn{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}button.btn.p{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}button.btn.d{color:var(--bad)}
+:focus-visible{outline:2px solid var(--bad);outline-offset:2px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:11px 16px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--mute);font-weight:500}tr:last-child td{border:0}
+tr.row{cursor:pointer}tr.row:hover{background:var(--bg)}td.det{white-space:normal;background:var(--bg)}
+.tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:var(--okbg);color:var(--ok)}.tag.no{background:var(--badbg);color:var(--bad)}
+.perms{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin:12px 0}.perms label{border:1px solid var(--line);border-radius:8px;padding:8px 10px}input[type=checkbox]{accent-color:#aa0d0c}
+#toast{position:fixed;left:50%;bottom:0;margin-bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px}#toast:empty{display:none}
+@media(max-width:720px){.shell{display:block}aside{padding:12px}nav{flex-direction:row;overflow-x:auto;margin-top:10px;white-space:nowrap}nav small{display:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside><div class="brand">NOODLE FUN<small>检查表管理后台 · 示例数据</small></div><nav id="nav"></nav></aside>
+<main id="view"></main>
+</div>
+<div id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s);
+const PAGES=[['记录','Einträge'],['列表','Listen'],['PDF 归档','Archiv'],['PDF 导出','Export'],['邮箱授权','Freigabe'],['设备','Geräte']];
+const FORMS=['冷藏温度','进货验收','清洁与消毒','饮料记录','虫害检查','虫害措施','标志灯月检','标志灯年检'];
+const E=[['31.12. 10:12',0,'Li Wei','2 号冰箱 8.5 °C，超出上限 7 °C。措施：调低温控并转移食材。',1],['31.12. 09:40',1,'Anna','鸡肉 20 kg，到货温度 3 °C，验收通过。',0],['30.12. 22:05',2,'Li Wei','每日项目 9/9 已完成。',0],['30.12. 21:50',3,'Chen','员工自用：可乐 2 瓶，矿泉水 1 瓶。',0],['28.12. 15:20',4,'Anna','8 个监测点位均无异常。',0]];
+const LISTS={'冰箱':[['Kühlschrank 1','0 至 7 °C'],['Kühlschrank 2','0 至 7 °C'],['Tiefkühler 1','−25 至 −18 °C']],'清洁项目':[['Arbeitsflächen 操作台','每天'],['Dunstabzug 油烟罩油网','每周'],['Kühlraum 冷库','每月']],'饮料':[['Cola 可乐','启用'],['Mineralwasser 矿泉水','启用']],'出口标志灯':[['Leuchte 1','营业区'],['Leuchte 2','后厨']]};
+let cur=0,list='冰箱',filter='';
+function toast(t){$('#toast').textContent=t;clearTimeout(toast.t);toast.t=setTimeout(()=>$('#toast').textContent='',2200)}
+const head=(t,s)=>`<h1>${t}</h1><p class="sub">${s}</p>`;
+const table=(h,rows)=>`<div class="panel"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows}</table></div>`;
+const btn=(t,msg,c='')=>`<button class="btn ${c}" data-msg="${msg}">${t}</button>`;
+const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
+const V=[
+()=>head('检查记录','今天是 2026 年 12 月 31 日，月末请留意未完成的检查。')+
+`<div class="board">${[['冷藏温度','今天已记录'],['进货验收','今天已记录'],['清洁与消毒','今天尚未记录',1],['饮料记录','今天尚未记录',1],['虫害检查','本月已完成'],['标志灯月检','本月尚未完成',1]].map(x=>`<div class="tile ${x[2]?'due':''}"><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
+<div class="bar"><select id="f" aria-label="表格"><option value="">全部表格</option>${FORMS.map((f,i)=>`<option value="${i}" ${filter===String(i)?'selected':''}>${f}</option>`).join('')}</select><input type="month" value="2026-12" aria-label="月份"><span class="end">${btn('删除全部记录','演示版：不会删除任何数据','d')}</span></div>`+
+table(['时间','表格','填写人','结果'],E.filter(e=>filter===''||e[1]==filter).map(e=>`<tr class="row" tabindex="0"><td>${e[0]}</td><td>${FORMS[e[1]]}</td><td>${e[2]}</td><td><span class="tag ${e[4]?'no':''}">${e[4]?'有异常':'正常'}</span></td></tr><tr hidden><td class="det" colspan="4">${e[3]} ${btn('删除记录','演示版：记录未删除','d')}</td></tr>`).join('')||'<tr><td colspan="4">本月没有这张表的记录。请换一张表。</td></tr>'),
+()=>head('列表管理','删除项目后，已有记录和 PDF 保持不变。')+
+`<div class="bar">${Object.keys(LISTS).map(k=>`<button class="btn ${k===list?'p':''}" data-list="${k}">${k}</button>`).join('')}</div>
+<form class="bar" id="add"><input id="n" required placeholder="新项目名称" aria-label="新项目名称"><button class="btn p">添加项目</button></form>`+
+table(['名称','设置',''],LISTS[list].map((x,i)=>`<tr><td>${x[0].replace(/</g,'&lt;')}</td><td>${x[1]}</td><td><button class="btn d" data-del="${i}">删除</button></td></tr>`).join('')),
+()=>head('PDF 归档','每月结束后自动生成的月度报告。')+table(['报告','月份','大小',''],[0,1,2,4].map(i=>`<tr><td>${FORMS[i]}</td><td>2026 年 11 月</td><td>${120+i*37} KB</td><td>${btn('下载','演示版：没有真实文件')} ${btn('删除','演示版：报告未删除','d')}</td></tr>`).join('')),
+()=>head('PDF 导出','按邮箱、表格和日期筛选记录。')+`<div class="panel pad"><div class="bar"><select aria-label="邮箱">${opts(['全部邮箱','kitchen@example.com'])}</select><select aria-label="表格">${opts(['全部表格',...FORMS])}</select><input type="date" value="2026-12-01" aria-label="开始日期"><input type="date" value="2026-12-31" aria-label="结束日期">${btn('预览记录','找到 5 条示例记录','p')}</div></div>`,
+()=>head('邮箱授权','同一邮箱下的所有设备共享权限。')+`<form class="bar" data-toast="演示版：邮箱未保存"><input type="email" required placeholder="name@example.com" aria-label="邮箱"><button class="btn p">授权邮箱</button></form>`+
+[['kitchen@example.com',2],['service@example.com',1]].map(m=>`<section class="panel pad"><b>${m[0]}</b> <span class="tag">已启用</span> <span class="sub">${m[1]} 台设备</span><div class="perms">${['查看表格','填写新记录','修改已有记录','本表设置','测试模式'].map((p,i)=>`<label><input type="checkbox" ${i<2?'checked':''}> ${p}</label>`).join('')}</div><div>可见表格</div><div class="perms">${FORMS.map(f=>`<label><input type="checkbox" checked> ${f}</label>`).join('')}</div>${btn('保存权限','权限已保存（演示）','p')} ${btn('停用邮箱','演示版：邮箱未停用','d')}</section>`).join(''),
+()=>head('设备','已配对的手机和平板。')+table(['设备','邮箱','最近活动','状态',''],[['厨房平板','kitchen@example.com','今天 10:12'],['前台手机','service@example.com','昨天 22:05']].map(d=>`<tr><td>${d[0]}</td><td>${d[1]}</td><td>${d[2]}</td><td><span class="tag">正常</span></td><td>${btn('停用设备','演示版：设备未停用','d')}</td></tr>`).join(''))
+];
+function draw(){$('#nav').innerHTML=PAGES.map((p,i)=>`<button class="${i===cur?'on':''}" data-p="${i}">${p[0]}<small>${p[1]}</small></button>`).join('');$('#view').innerHTML=V[cur]()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-p],[data-msg],[data-list],[data-del],tr.row');if(!b)return;const d=b.dataset;
+if(d.p){cur=+d.p;draw()}else if(d.msg)toast(d.msg);else if(d.list){list=d.list;draw()}else if(d.del){LISTS[list].splice(+d.del,1);draw();toast('项目已删除')}else b.nextElementSibling.hidden^=1});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('tr.row'))e.target.click()});
+document.addEventListener('change',e=>{if(e.target.id==='f'){filter=e.target.value;draw()}});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='add'){LISTS[list].push([$('#n').value,'新增']);draw();toast('项目已添加')}else toast(e.target.dataset.toast)});
+draw();
+</script>
+</body>
+</html>

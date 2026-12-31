@@ -4,9 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -144,10 +142,6 @@ fun ModuleSettingsScreen(vm: AppViewModel, moduleId: String) {
 @Composable
 fun ModuleVisibilityScreen(vm: AppViewModel) {
     FormScreen("Tabellen ein-/ausblenden", "显示/隐藏表格", onBack = vm::back) {
-        Text(
-            "Nicht benötigte Tabellen auf der Startseite ausblenden. · 隐藏不需要的表格。",
-            style = MaterialTheme.typography.bodySmall,
-        )
         for (m in Modules.all) {
             SectionCard {
                 CheckRow(checked = m.id !in vm.hiddenModules, onChange = { vm.setModuleVisible(m.id, it) }) {

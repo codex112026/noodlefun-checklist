@@ -35,7 +35,7 @@ async function open(env, row) {
 }
 const getConfig = env => env.DB.prepare('SELECT * FROM homedrop_config WHERE singleton = 1').first();
 function visible(row) {
-  return row ? {baseUrl:row.base_url, applicationId:row.application_id, tokenConfigured:true, naming:JSON.parse(row.naming), keepDays:row.keep_days, updatedAt:row.updated_at} :
+  return row ? {baseUrl:row.base_url, applicationId:row.application_id, tokenConfigured:true, rotationRequired:!!row.rotation_required, naming:JSON.parse(row.naming), keepDays:row.keep_days, updatedAt:row.updated_at} :
     {baseUrl:'',applicationId:'',tokenConfigured:false,naming:defaultNaming,keepDays:0,updatedAt:0};
 }
 async function parseBody(request, limit=32000) {
@@ -85,13 +85,37 @@ export async function adminHomeDrop(request, env, path, method) {
       if (!token && current && current.base_url === base && current.application_id === app) {
         token=await open(env,current);
       }
-      if (!/^[a-f0-9]{64}$/.test(token)) return error(400,'Neuer HomeDrop-Token erforderlich');
+      // HomeDrop issues hd_ + 64 hex; preserve legacy raw hex without stripping either credential.
+      if (!/^(?:hd_)?[a-f0-9]{64}$/.test(token)) return error(400,'HomeDrop-Token fehlt oder Format ungültig · 凭证缺失或格式无效');
+      const moving=!!current&&(base!==current.base_url||app!==current.application_id);
+      let migrationAudit=null;
+      if(current?.rotation_required || moving) {
+        const oldToken=await open(env,current);
+        if(!body.token || token===oldToken) return error(409,'Neues HomeDrop-Token erforderlich · 必须提供新凭证');
+        const candidate={...current,base_url:base,application_id:app};
+        const sealedCandidate=await seal(env,token,base,app);
+        candidate.token_cipher=sealedCandidate.cipher;candidate.token_iv=sealedCandidate.iv;
+        if((await testConnection(env,candidate)).status!==200) return error(409,'Neues Token nicht verifiziert · 新凭证未通过验证');
+        if(moving){
+          const given=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(String(body.adminPassword||''))));
+          const expected=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(env.ADMIN_PASSWORD||'')));
+          let difference=0;for(let i=0;i<given.length;i++)difference|=given[i]^expected[i];
+          if(!env.ADMIN_PASSWORD || difference || body.migrationConfirmed!==true)return error(403,'Admin-Passwort und Bestätigung der alten Sperre erforderlich · 确认旧服务已撤销凭证并重新输入管理员密码');
+        }
+        let prior=null;
+        try{prior=await fetch(current.base_url+'/api/v1/apps/'+current.application_id+'/health',{headers:{authorization:'Bearer '+oldToken},redirect:'error',signal:AbortSignal.timeout(10000)})}catch{}
+        if(prior?.status===200)return error(409,'Altes Token noch gültig · 旧凭证仍有效');
+        if(![401,403].includes(prior?.status) && !moving)return error(409,'Sperre nicht bestätigt · 无法确认旧凭证已撤销');
+        if(moving)migrationAudit={prior:prior?.status??0,verified:[401,403].includes(prior?.status)};
+      }
       const sealed=await seal(env,token,base,app);
       const now=Date.now();
-      await env.DB.prepare(`INSERT INTO homedrop_config(singleton,base_url,application_id,token_cipher,token_iv,naming,keep_days,updated_at)
+      const statement=env.DB.prepare(`INSERT INTO homedrop_config(singleton,base_url,application_id,token_cipher,token_iv,naming,keep_days,updated_at)
         VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET base_url=excluded.base_url, application_id=excluded.application_id,
-        token_cipher=excluded.token_cipher, token_iv=excluded.token_iv, naming=excluded.naming, keep_days=excluded.keep_days, updated_at=excluded.updated_at`)
-        .bind(base,app,sealed.cipher,sealed.iv,JSON.stringify(naming),days,now).run();
+        token_cipher=excluded.token_cipher, token_iv=excluded.token_iv, naming=excluded.naming, keep_days=excluded.keep_days, updated_at=excluded.updated_at,rotation_required=0 WHERE homedrop_config.rotation_epoch=?`)
+        .bind(base,app,sealed.cipher,sealed.iv,JSON.stringify(naming),days,now,current?.rotation_epoch||0);
+      const saved=migrationAudit?(await env.DB.batch([statement,env.DB.prepare("INSERT INTO homedrop_security_events(time,kind,old_origin,old_app,new_origin,new_app,prior_status,verified) SELECT ?,?,?,?,?,?,?,? WHERE changes()=1").bind(now,"destination_migration",current.base_url,current.application_id,base,app,migrationAudit.prior,migrationAudit.verified?1:0)]))[0]:await statement.run();
+      if(!saved.meta.changes) return error(409,"Zugriff geändert · 授权已变化，请重试");
       return json({ok:true,updatedAt:now});
     } catch { return error(400,'Konfiguration ungültig; Token bei Schlüsselwechsel erneut eingeben'); }
   }
@@ -104,7 +128,10 @@ export async function adminHomeDrop(request, env, path, method) {
   if (m && uuidPattern.test(m[1]) && method === 'PUT') {
     let b; try {b=await parseBody(request,1000)} catch {return error(400,'Ungültige Anfrage')}
     if (typeof b.allowed !== 'boolean') return error(400,'Nötige Bestätigung fehlt');
-    const res=await env.DB.prepare('UPDATE devices SET homedrop_allowed=? WHERE id=? AND revoked=0').bind(b.allowed?1:0,m[1]).run();
+    const stmts=[];
+    if(!b.allowed) stmts.push(env.DB.prepare('UPDATE homedrop_config SET rotation_required=1,rotation_epoch=rotation_epoch+1 WHERE EXISTS (SELECT 1 FROM devices WHERE id=? AND homedrop_allowed=1 AND revoked=0)').bind(m[1]));
+    stmts.push(env.DB.prepare('UPDATE devices SET homedrop_allowed=? WHERE id=? AND revoked=0 AND approved=1').bind(b.allowed?1:0,m[1]));
+    const results=await env.DB.batch(stmts), res=results[results.length-1];
     return res.meta.changes ? json({ok:true}) : error(404,'Gerät nicht gefunden');
   }
   return error(404,'Nicht gefunden');
@@ -118,6 +145,7 @@ export async function mobileHomeDrop(request,env,dev,path,method) {
   if (!allowed?.homedrop_allowed) return json({error:'HomeDrop-Freigabe fehlt',deviceId:dev.id},403);
   if (path === '/api/homedrop/config' && method === 'GET') {
     const row=await getConfig(env);
+    if(row?.rotation_required) return json({error:"HomeDrop-Token muss rotiert werden",reason:"rotation_required"},403);
     if (!row) return json({configured:false,deviceId:dev.id,naming:defaultNaming,keepDays:0});
     try {return json({...visible(row),configured:true,deviceId:dev.id,token:await open(env,row)})}
     catch {return error(503,'HomeDrop-Zugang muss neu konfiguriert werden')}

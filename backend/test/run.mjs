@@ -13,6 +13,10 @@ function makeD1() {
   db.exec(readFileSync(new URL('../migrations/0005_email_test_mode.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0006_device_test_quarantine.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0007_homedrop.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0008_device_security.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0009_signature_owner.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0010_homedrop_security_events.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0011_signature_version.sql', import.meta.url), 'utf8'));
   db.exec("UPDATE authorized_emails SET can_manage_forms = 1 WHERE email = 'Shuhui@example.com'");
   const wrap = (sql) => {
     const stmt = db.prepare(sql);
@@ -30,8 +34,9 @@ function makeD1() {
     async batch(list) {
       db.exec('BEGIN');
       try {
-        for (const s of list) s._run();
+        const results=list.map(s=>({meta:{changes:s._run().changes}}));
         db.exec('COMMIT');
+        return results;
       } catch (e) {
         db.exec('ROLLBACK');
         throw e;
@@ -45,7 +50,7 @@ function makeR2() {
   const m = new Map();
   return {
     m,
-    async put(k, body) { m.set(k, body instanceof ArrayBuffer ? body : await new Response(body).arrayBuffer()); },
+    async put(k, body, options) { if(options?.onlyIf?.etagDoesNotMatch==="*" && m.has(k))return null; m.set(k, body instanceof ArrayBuffer ? body : await new Response(body).arrayBuffer()); return {key:k}; },
     async get(k) { return m.has(k) ? { body: new Response(m.get(k)).body } : null; },
     async delete(k) { m.delete(k); },
   };
@@ -72,6 +77,16 @@ const admin = (method, path, body) => call(method, path, { body, headers: { cook
 const dev = (token, method, path, body, raw) =>
   call(method, path, { body, raw, headers: { authorization: 'Bearer ' + token } });
 
+async function approve(a) {
+  assert.equal(a.pendingApproval,true);
+  assert.equal((await dev(a.token,'POST','/api/sync',{})).status,403);
+  assert.equal((await j(await dev(a.token,'GET','/api/activation'))).pendingApproval,true);
+  assert.equal((await call('POST','/api/admin/devices/'+a.deviceId+'/approve')).status,401);
+  assert.equal((await admin('POST','/api/admin/devices/'+a.deviceId+'/approve')).status,200);
+  const state=await j(await dev(a.token,'GET','/api/activation'));
+  assert.equal(state.pendingApproval,false);
+  return {...a,permissions:state.permissions};
+}
 let passed = 0;
 const ok = (name, fn) => fn().then(() => { passed++; console.log('  ✓', name); });
 
@@ -86,7 +101,7 @@ await ok('login: falsches Passwort -> 401, richtiges -> Cookie', async () => {
   r = await call('POST', '/api/login', { body: { password: 'geheim-123' } });
   assert.equal(r.status, 200);
   cookie = r.headers.get('set-cookie').split(';')[0];
-  assert.match(cookie, /^nf_session=\d+\.[0-9a-f]{64}$/);
+  assert.match(cookie, /^nf_session=[0-9a-f]{64}$/);
 });
 
 await ok('admin ohne Cookie -> 401; mit Cookie ok; ohne x-requested-with POST -> 403', async () => {
@@ -112,13 +127,13 @@ await ok('E-Mail-Aktivierung: exakt, case-sensitiv, trimmt äußere Leerzeichen'
   assert.equal((await call('POST', '/api/activate', { body: { email: 'shuhui@example.com', name: 'Falsches Case' } })).status, 403);
   const aRes = await call('POST', '/api/activate', { body: { email: ' Shuhui@example.com ', name: 'Tablet' } });
   assert.equal(aRes.status, 200);
-  const a = await j(aRes);
+  const a = await approve(await j(aRes));
   tokA = a.token; idA = a.deviceId;
   assert.match(tokA, /^[0-9a-f]{64}$/);
-  const b = await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'Handy' } }));
+  const b = await approve(await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'Handy' } })));
   tokB = b.token; idB = b.deviceId;
   assert.equal((await admin('POST', '/api/admin/emails', { email: 'employee@example.com' })).status, 200);
-  const c = await j(await call('POST', '/api/activate', { body: { email: 'employee@example.com', name: 'Mitarbeiter' } }));
+  const c = await approve(await j(await call('POST', '/api/activate', { body: { email: 'employee@example.com', name: 'Mitarbeiter' } })));
   tokC = c.token;
 });
 
@@ -130,7 +145,7 @@ await ok('Testmodus blockiert zentrale Daten und verlangt exakte E-Mail zum Been
     visibleForms: ['kuehl', 'reinigung'], testMode: true,
   });
   assert.equal(r.status, 200);
-  const activated = await j(await call('POST', '/api/activate', { body: { email, name: 'Testgeraet' } }));
+  const activated = await approve(await j(await call('POST', '/api/activate', { body: { email, name: 'Testgeraet' } })));
   assert.equal(activated.permissions.testMode, true);
   const token = activated.token;
   const config = await j(await admin('POST', '/api/admin/items/drinks', { name: 'Testmodus central config', attrs: {}, active: true }));
@@ -209,6 +224,18 @@ await ok('邮箱不同的设备仍共享全店记录和列表', async () => {
   cursorB = b.cursor;
 });
 
+await ok('N1/N6 identical retries and stale list/entry receipts', async()=>{
+  const item={list:'cleaning',id:'r1',name:'Arbeitsflächen',attrs:{freq:'täglich'},active:true,deleted:false,updatedAt:5};
+  for(let n=0;n<2;n++){
+    const r=await j(await dev(tokC,'POST','/api/sync',{entries:[entry(E1)],items:[item]}));
+    assert.deepEqual(r.rejectedEntries,[]);
+    assert.deepEqual(r.rejectedItems,[]);
+  }
+  const r=await j(await dev(tokA,'POST','/api/sync',{entries:[entry(E1,{updatedAt:1})],items:[{...item,name:'old',updatedAt:2}]}));
+  assert.equal(r.rejectedEntries[0].server.updatedAt,1000);
+  assert.equal(r.rejectedItems[0].server.name,item.name);
+});
+
 await ok('LWW: aelteres updatedAt wird ignoriert, neueres gewinnt', async () => {
   await dev(tokA, 'POST', '/api/sync', { since: 0, entries: [entry(E1, { updatedAt: 500, name: 'Alt' })] });
   await dev(tokA, 'POST', '/api/sync', { since: 0, entries: [entry(E1, { updatedAt: 2000, name: 'Neu', v: { 't.k1': '4', note: 'x' } })] });
@@ -237,6 +264,41 @@ await ok('Unterschrift hochladen/abrufen (Geraet und Admin)', async () => {
   assert.equal((await call('GET', '/api/sig/' + E1)).status, 401);
   const list = await j(await admin('GET', '/api/admin/entries?form=kuehl'));
   assert.equal(list.entries[0].hasSig, true);
+});
+
+await ok('N2/N5 versioned retry and stale signature protection',async()=>{
+  const id=crypto.randomUUID();
+  await dev(tokA,'POST','/api/sync',{entries:[entry(id)]});
+  const put=async(version,n)=>{
+    const raw=new Uint8Array(120).fill(n);
+    const hash=Buffer.from(await crypto.subtle.digest('SHA-256',raw)).toString('hex');
+    return (await call('PUT','/api/sig/'+id,{raw,headers:{authorization:'Bearer '+tokA,'X-Entry-Version':String(version),'X-Signature-SHA256':hash}})).status;
+  };
+  assert.equal(await put(1000,1),200);
+  assert.equal(await put(1000,1),200);
+  assert.equal(await put(1000,2),409);
+  const remote=async()=> (await j(await dev(tokB,'POST','/api/sync',{since:0}))).entries.find(e=>e.id===id);
+  const first=(await remote()).sigHash;
+  assert.match(first,/^[0-9a-f]{64}$/);
+  // Simulate an existing R3 hash-only key.
+  const key=`sig/${id}/1000-${first}.png`;
+  const legacy=`sig/${id}/${first}.png`;
+  env.FILES.m.set(legacy,env.FILES.m.get(key));
+  env.FILES.m.delete(key);
+  assert.equal((await dev(tokB,'GET','/api/sig/'+id)).status,200);
+  await dev(tokA,'POST','/api/sync',{entries:[entry(id,{updatedAt:2000})]});
+  const interim=await remote();
+  assert.equal(interim.updatedAt,2000);
+  assert.equal(interim.sigHash,first);
+  assert.equal(await put(2000,3),200);
+  const after=await remote();
+  assert.equal(after.updatedAt,interim.updatedAt);
+  assert.notEqual(after.sigHash,first);
+  assert.equal(env.FILES.m.has(legacy),false);
+  assert.equal(await put(1000,1),409);
+  assert.equal(new Uint8Array(await (await dev(tokA,'GET','/api/sig/'+id)).arrayBuffer())[0],3);
+  assert.equal((await admin("DELETE","/api/admin/entries/"+id)).status,200);
+  assert.equal([...env.FILES.m.keys()].some(k=>k.startsWith('sig/'+id+'/')),false);
 });
 
 await ok('Admin: Eintrag bearbeiten und loeschen -> Handy bekommt Aenderung', async () => {
@@ -313,11 +375,11 @@ await ok('E-Mail deaktivieren sperrt alle zugehörigen Geräte sofort', async ()
 
 await ok('Paginierung: mehr als 500 Zeilen', async () => {
   await admin('POST', '/api/admin/emails/Shuhui%40example.com/status', { active: true });
-  const fresh = await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'fresh' } }));
+  const fresh = await approve(await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'fresh' } })));
   tokA = fresh.token;
   const many = [];
   for (let i = 0; i < 500; i++) many.push(entry(`aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0')}`, { updatedAt: 10 + i }));
-  const p = await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'C' } }));
+  const p = await approve(await j(await call('POST', '/api/activate', { body: { email: 'Shuhui@example.com', name: 'C' } })));
   await dev(p.token, 'POST', '/api/sync', { since: 0, entries: many });
   const many2 = [];
   for (let i = 500; i < 700; i++) many2.push(entry(`aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0')}`, { updatedAt: 10 + i }));
@@ -345,10 +407,15 @@ await ok('HomeDrop: approved devices share encrypted config; new/revoked/test de
   const email='homedrop-test@example.com';
   await admin('POST','/api/admin/emails',{email});
   await admin('POST','/api/admin/emails/'+email+'/permissions',{canView:true,canFill:true,visibleForms:['wareneingang']});
-  const A=await j(await call('POST','/api/activate',{body:{email,name:'HD A'}}));
-  const B=await j(await call('POST','/api/activate',{body:{email,name:'HD B'}}));
-  const config={baseUrl:'https://homedrop.example.com',applicationId:'checklist',token:'a'.repeat(64),naming:{date:'yy-MM-dd',separator:'_',order:'date-supplier-type'},keepDays:0};
+  const A=await approve(await j(await call('POST','/api/activate',{body:{email,name:'HD A'}})));
+  const B=await approve(await j(await call('POST','/api/activate',{body:{email,name:'HD B'}})));
+  const config={baseUrl:'https://homedrop.example.com',applicationId:'checklist',token:'hd_'+'a'.repeat(64),naming:{date:'yy-MM-dd',separator:'_',order:'date-supplier-type'},keepDays:0};
+  assert.equal((await admin('PUT','/api/admin/homedrop/config',{...config,token:''})).status,400);
+  for(const token of ['hd_'+'a'.repeat(63),'hd_'+'a'.repeat(65),'HD_'+'a'.repeat(64),'hd_'+'g'.repeat(64)]) {
+    assert.equal((await admin('PUT','/api/admin/homedrop/config',{...config,token})).status,400);
+  }
   assert.equal((await admin('PUT','/api/admin/homedrop/config',config)).status,200);
+  assert.equal((await admin('PUT','/api/admin/homedrop/config',{...config,token:''})).status,200);
   const adminConfig=await j(await admin('GET','/api/admin/homedrop/config'));
   assert.equal(adminConfig.token,undefined);
   assert.equal(adminConfig.tokenConfigured,true);
@@ -373,9 +440,14 @@ await ok('HomeDrop: approved devices share encrypted config; new/revoked/test de
   for(const d of [A,B]) assert.equal((await j(await dev(d.token,'GET','/api/homedrop/config'))).token,config.token);
   const imposter=await j(await call('POST','/api/activate',{body:{email,name:'HD A'}}));
   assert.equal((await dev(imposter.token,'GET','/api/homedrop/config')).status,403);
+  assert.equal((await dev(imposter.token,'POST','/api/sync',{})).status,403);
+  assert.equal((await admin('PUT','/api/admin/homedrop/devices/'+imposter.deviceId,{allowed:true})).status,404);
   assert.equal((await admin('PUT','/api/admin/homedrop/config',{...config,baseUrl:'https://changed.example.com',token:''})).status,400);
   assert.equal((await admin('PUT','/api/admin/homedrop/config',{...config,baseUrl:'http://homedrop.example.com'})).status,400);
-  const renewed={...config,token:'b'.repeat(64)};
+  const legacy={...config,token:'c'.repeat(64)};
+  assert.equal((await admin('PUT','/api/admin/homedrop/config',legacy)).status,200);
+  assert.equal((await j(await dev(B.token,'GET','/api/homedrop/config'))).token,legacy.token);
+  const renewed={...config,token:'hd_'+'b'.repeat(64)};
   assert.equal((await admin('PUT','/api/admin/homedrop/config',renewed)).status,200);
   assert.equal((await j(await dev(B.token,'GET','/api/homedrop/config'))).token,renewed.token);
   const log={id:crypto.randomUUID(),name:'26-12-30_METRO_LS-123.pdf',time:Date.now(),result:'uploaded',reason:''};
@@ -388,12 +460,93 @@ await ok('HomeDrop: approved devices share encrypted config; new/revoked/test de
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM homedrop_upload_logs').first()).n,1);
   await admin('POST','/api/admin/devices/'+A.deviceId+'/revoke');
   assert.equal((await dev(A.token,'GET','/api/homedrop/config')).status,401);
+  assert.equal((await j(await admin('GET','/api/admin/homedrop/config'))).rotationRequired,true);
+  assert.equal((await dev(B.token,'GET','/api/homedrop/config')).status,403);
+  assert.equal((await admin('PUT','/api/admin/homedrop/config',renewed)).status,409);
+  const rotated={...config,token:'hd_'+'d'.repeat(64)};
+  try {
+    globalThis.fetch=async()=>new Response(JSON.stringify({applicationId:'checklist',available:true}),{status:200});
+    assert.equal((await admin('PUT','/api/admin/homedrop/config',rotated)).status,409);
+    globalThis.fetch=async(url,opts)=>new Response(JSON.stringify({applicationId:'checklist',available:true}),{status:opts.headers.authorization==='Bearer '+rotated.token?200:401});
+    assert.equal((await admin('PUT','/api/admin/homedrop/config',rotated)).status,200);
+  } finally {globalThis.fetch=realFetch}
+  assert.equal((await j(await dev(B.token,'GET','/api/homedrop/config'))).token,rotated.token);
   await admin('POST','/api/admin/emails/'+email+'/permissions',{canView:true,canFill:true,visibleForms:['wareneingang'],testMode:true});
   assert.equal((await dev(B.token,'GET','/api/homedrop/config')).status,403);
 });
 
+await ok('atomic activation limits and HTTPS-only API', async()=>{
+  const results=await Promise.all(Array.from({length:25},(_,i)=>call('POST','/api/activate',{headers:{'cf-connecting-ip':'198.51.100.1'},body:{email:'homedrop-test@example.com',name:'pending'+i}})));
+  assert.equal(results.filter(r=>r.status===200).length,20);
+  assert.equal(results.filter(r=>r.status===429).length,5);
+  assert.equal((await worker.fetch(new Request('http://t.example/api/activate',{method:'POST'}),env)).status,403);
+});
+await ok('Object permissions, immutable form and rejected IDs',async()=>{
+  const email='sig-review@example.com';
+  await admin('POST','/api/admin/emails',{email});
+  await admin('POST','/api/admin/emails/'+email+'/permissions',{canView:true,canFill:true,canEdit:false,visibleForms:['kuehl']});
+  const a=await approve(await j(await call('POST','/api/activate',{body:{email,name:'Signature A'}})));
+  const b=await approve(await j(await call('POST','/api/activate',{body:{email,name:'Signature B'}})));
+  const id='12345678-1234-4234-8234-123456789012';
+  const png=new Uint8Array(120).fill(7).buffer;
+  assert.equal((await dev(a.token,'PUT','/api/sig/'+id,null,png)).status,404);
+  const rec=await j(await dev(a.token,'POST','/api/sync',{entries:[entry(id),entry('12345678-1234-4234-8234-123456789013',{form:'reinigung'})]}));
+  assert.equal(rec.rejectedEntries.length,1);
+  assert.equal((await dev(b.token,'PUT','/api/sig/'+id,null,png)).status,403);
+  assert.equal((await dev(a.token,'PUT','/api/sig/'+id,null,png)).status,200);
+  assert.equal((await dev(a.token,'PUT','/api/sig/'+id,null,png)).status,403);
+  const denied=await j(await dev(b.token,'POST','/api/sync',{entries:[entry(id,{updatedAt:99999}),entry(id,{form:'reinigung'})]}));
+  assert.equal(denied.rejectedEntries.length,2);
+  await admin('POST','/api/admin/emails/'+email+'/permissions',{canView:true,canFill:true,visibleForms:['reinigung']});
+  assert.equal((await dev(a.token,'GET','/api/sig/'+id)).status,404);
+});
+await ok('Archive filename collision rejects different bytes',async()=>{
+  const name='2026-12_review_collision.pdf';
+  const a=new TextEncoder().encode('%PDF-'+ 'a'.repeat(240)).buffer;
+  const b=new TextEncoder().encode('%PDF-'+ 'b'.repeat(240)).buffer;
+  const email='archive-review@example.com';
+  await admin('POST','/api/admin/emails',{email});
+  await admin('POST','/api/admin/emails/'+email+'/permissions',{canView:true,visibleForms:['kuehl']});
+  const d=await approve(await j(await call('POST','/api/activate',{body:{email,name:'Archive tester'}})));
+  assert.equal((await dev(d.token,'POST','/api/archive/'+name,null,a)).status,200);
+  assert.equal((await dev(d.token,'POST','/api/archive/'+name,null,a)).status,200);
+  assert.equal((await dev(d.token,'POST','/api/archive/'+name,null,b)).status,409);
+  assert.deepEqual(new Uint8Array(env.FILES.m.get('archive/'+name)),new Uint8Array(a));
+});
+await ok('Admin records report truncation',async()=>{
+  const rows=await j(await admin('GET','/api/admin/entries?limit=1'));
+  assert.equal(typeof rows.hasMore,'boolean');
+  assert.ok(rows.entries.length<=1);
+});
+
+await ok('Permission reduction rotates token; migration checks new token and administrator',async()=>{
+  const email='migration-review@example.com';
+  await admin('POST','/api/admin/emails',{email});
+  await admin('POST','/api/admin/emails/'+email+'/permissions',{canView:true,canFill:true,visibleForms:['wareneingang']});
+  const d=await approve(await j(await call('POST','/api/activate',{body:{email,name:'Migration tester'}})));
+  const current=await env.DB.prepare('SELECT * FROM homedrop_config').first();
+  // Clear a previous test's rotation requirement with a verifiably revoked old token.
+  const real=globalThis.fetch;
+  globalThis.fetch=async (url,opts)=>new Response(JSON.stringify({applicationId:'checklist',available:true}),{status:opts.headers.authorization==='Bearer hd_'+ 'f'.repeat(64)?200:401});
+  const oldConfig={baseUrl:current.base_url,applicationId:current.application_id,token:'hd_'+'f'.repeat(64),naming:{date:'yy-MM-dd',separator:'_',order:'date-supplier-type'},keepDays:0};
+  try{
+    assert.equal((await admin('PUT','/api/admin/homedrop/config',oldConfig)).status,200);
+    assert.equal((await admin('PUT','/api/admin/homedrop/devices/'+d.deviceId,{allowed:true})).status,200);
+    await admin('POST','/api/admin/emails/'+email+'/permissions',{canView:true,canFill:false,visibleForms:['wareneingang']});
+    assert.equal((await env.DB.prepare("SELECT rotation_required FROM homedrop_config").first()).rotation_required,1);
+    assert.equal((await dev(d.token,'GET','/api/homedrop/config')).status,403);
+    const migration={...oldConfig,baseUrl:'https://new-homedrop.example.com',token:'hd_'+'e'.repeat(64)};
+    globalThis.fetch=async(url)=>url.startsWith(migration.baseUrl)?new Response(JSON.stringify({applicationId:'checklist',available:true}),{status:200}):new Response('{}',{status:401});
+    assert.equal((await admin('PUT','/api/admin/homedrop/config',migration)).status,403);
+    assert.equal((await admin('PUT','/api/admin/homedrop/config',{...migration,migrationConfirmed:true,adminPassword:'wrong'})).status,403);
+    assert.equal((await admin('PUT','/api/admin/homedrop/config',{...migration,migrationConfirmed:true,adminPassword:env.ADMIN_PASSWORD})).status,200);
+    assert.equal((await env.DB.prepare("SELECT verified FROM homedrop_security_events ORDER BY id DESC LIMIT 1").first()).verified,1);
+  }finally{globalThis.fetch=real}
+});
+
 await ok('logout loescht Cookie', async () => {
-  const r = await call('POST', '/api/logout');
+  const r = await call('POST', '/api/logout',{headers:{cookie}});
+  assert.equal((await admin('GET','/api/admin/me')).status,401);
   assert.match(r.headers.get('set-cookie'), /Max-Age=0/);
 });
 

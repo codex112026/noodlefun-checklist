@@ -78,7 +78,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // ---------- Synchronisierung (Backend) ----------
 
     private val syncManager = SyncManager(application, store)
-    var paired: Boolean by mutableStateOf(store.syncConfigured)
+    var paired: Boolean by mutableStateOf(store.syncConfigured && !store.activationPending)
+        private set
+    var pendingApproval by mutableStateOf(store.activationPending)
         private set
     var testMode: Boolean by mutableStateOf(store.permissionTestMode)
         private set
@@ -95,7 +97,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Kurz nach einer Aenderung automatisch abgleichen. */
     fun syncSoon() {
-        if (!store.syncConfigured) return
+        if (!store.syncConfigured || store.activationPending) return
         syncJob?.cancel()
         syncJob = viewModelScope.launch {
             delay(3000)
@@ -110,19 +112,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { runSync() }
     }
 
-    fun syncNowManual() {
-        viewModelScope.launch { runSync() }
+    fun uploadAbandoned() {
+        syncStatus="Lokal behalten · 已保留本地内容"
     }
 
-    private suspend fun runSync() {
-        if (syncBusy || !store.syncConfigured) return
+    fun syncNowManual() {
+        viewModelScope.launch { runSync(true) }
+    }
+
+    private suspend fun runSync(urgentDocs:Boolean=false) {
+        if (syncBusy || !store.syncConfigured || store.activationPending) return
         syncBusy = true
         lastSyncAttempt = System.currentTimeMillis()
         try {
             val r = syncManager.syncNow()
-            syncStatus = "Synchronisiert ✓ ${fmtDateTime(System.currentTimeMillis())} · ↑${r.pushedEntries} ↓${r.pulledEntries}"
+            syncStatus = if(r.rejected+r.archiveConflicts+r.signatureUploads+r.signatureDownloads>0) {
+                "Ausstehend · 待处理  ${r.rejected} Konflikte / 冲突 · ${r.archiveConflicts} PDF" +
+                    "\nUnterschriften · 签名 ↑ ${r.signatureUploads} ↓ ${r.signatureDownloads}"
+            } else "Synchronisiert ✓ ${fmtDateTime(System.currentTimeMillis())} · ↑${r.pushedEntries} ↓${r.pulledEntries}"
             archiveTick++
-            at.noodlefun.checklist.documents.DocumentUploadWorker.schedule(getApplication())
+            at.noodlefun.checklist.documents.DocumentUploadWorker.schedule(getApplication(),urgentDocs)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -140,8 +149,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             syncBusy = true
             try {
                 syncManager.activate(serverUrl, email, deviceName)
-                paired = true
-                syncStatus = "Aktiviert ✓ · 激活成功"
+                pendingApproval=store.activationPending
+                paired=!pendingApproval
+                syncStatus=if(pendingApproval)"Wartet auf Freigabe · 等待管理员授权" else "Aktiviert ✓ · 激活成功"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -150,13 +160,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 testMode = store.permissionTestMode
                 syncBusy = false
             }
-            if (paired) runSync()
+            if (paired) runSync(true)
         }
     }
 
+    fun checkApproval(){
+        if(syncBusy||!pendingApproval)return
+        viewModelScope.launch {
+            syncBusy=true
+            try {
+                paired=syncManager.checkActivation()
+                syncStatus=if(paired)"Aktiviert ✓ · 激活成功" else "Wartet auf Freigabe · 等待管理员授权"
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){syncStatus=e.message.orEmpty()}
+            finally{pendingApproval=store.activationPending;testMode=store.permissionTestMode;syncBusy=false}
+            if(paired)runSync(true)
+        }
+    }
     fun unpair() {
         store.resetSync()
         paired = false
+        pendingApproval=false
         syncStatus = "Nicht aktiviert · 尚未激活"
     }
 
@@ -289,7 +313,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         pdfBusy = true
         pdfFiles = emptyList()
         pdfError = null
-        toast("PDF wird erstellt … · 正在生成PDF…")
         val app = getApplication<Application>()
         val outs = ArrayList<java.io.File>()
         viewModelScope.launch {

@@ -43,10 +43,12 @@ class Store(context: Context) {
     fun addEntry(formId: String, values: Map<String, String>, name: String, signature: Bitmap?): Entry {
         val id = UUID.randomUUID().toString()
         if (signature != null) {
-            File(sigDir, "$id.png").outputStream().use { signature.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(sigDir, "$id.png").outputStream().use { check(signature.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            rememberLocalSignature(id)
         }
         val now = System.currentTimeMillis()
         val entry = Entry(id, formId, now, values, name.trim(), updatedAt = now)
+        markPending(id)
         commitEntries(allEntries + entry)
         lastName = name.trim()
         onChange?.invoke()
@@ -58,14 +60,16 @@ class Store(context: Context) {
     fun updateEntry(id: String, values: Map<String, String>, name: String, signature: Bitmap?) {
         val old = allEntries.firstOrNull { it.id == id && !it.deleted } ?: return
         if (signature != null) {
-            File(sigDir, "$id.png").outputStream().use { signature.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            sigUploaded = sigUploaded - id
+            File(sigDir, "$id.png").outputStream().use { check(signature.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            rememberLocalSignature(id)
+
         }
         val now = System.currentTimeMillis()
         val v = LinkedHashMap(values)
         v["_origSigner"] = old.values["_origSigner"] ?: old.signerName
         v["_editedAt"] = now.toString()
         val updated = Entry(old.id, old.formId, old.timeMillis, v, name.trim(), updatedAt = maxOf(now, old.updatedAt + 1))
+        markPending(id)
         commitEntries(allEntries.map { if (it.id == id) updated else it })
         lastName = name.trim()
         onChange?.invoke()
@@ -75,6 +79,7 @@ class Store(context: Context) {
     fun deleteEntry(id: String) {
         val now = System.currentTimeMillis()
         File(sigDir, "$id.png").delete()
+        markPending(id)
         commitEntries(allEntries.map { if (it.id == id) it.copy(deleted = true, updatedAt = maxOf(now, it.updatedAt + 1)) else it })
         onChange?.invoke()
     }
@@ -97,7 +102,8 @@ class Store(context: Context) {
 
     @Synchronized
     fun saveItem(key: String, item0: ManagedItem) {
-        val item = item0.copy(updatedAt = System.currentTimeMillis())
+        markPending("$key:${item0.id}")
+        val item = item0.copy(updatedAt = maxOf(System.currentTimeMillis(), (items(key).find{it.id==item0.id}?.updatedAt ?: 0L)+1))
         if (permissionTestMode || pendingTestQuarantineAck) localOnlyItemKeys = localOnlyItemKeys + "$key:${item.id}"
         val current = _lists.value[key].orEmpty()
         val updated = if (current.any { it.id == item.id }) {
@@ -117,6 +123,7 @@ class Store(context: Context) {
      */
     @Synchronized
     fun deleteItem(key: String, id: String) {
+        markPending("$key:$id")
         if (permissionTestMode || pendingTestQuarantineAck) localOnlyItemKeys = localOnlyItemKeys + "$key:$id"
         val now = System.currentTimeMillis()
         val current = _lists.value[key].orEmpty()
@@ -153,6 +160,12 @@ class Store(context: Context) {
     var sigUploaded: Set<String>
         get() = prefs.getStringSet("sigUploaded", emptySet()) ?: emptySet()
         set(v) { prefs.edit().putStringSet("sigUploaded", HashSet(v)).apply() }
+    var rejectedEntries: Set<String>
+        get() = prefs.getStringSet("rejectedEntries", emptySet()) ?: emptySet()
+        set(v) { check(prefs.edit().putStringSet("rejectedEntries", HashSet(v)).commit()) }
+    var rejectedItems: Set<String>
+        get() = prefs.getStringSet("rejectedItems", emptySet()) ?: emptySet()
+        set(v) { check(prefs.edit().putStringSet("rejectedItems", HashSet(v)).commit()) }
     var archiveUploaded: Set<String>
         get() = prefs.getStringSet("archiveUploaded", emptySet()) ?: emptySet()
         set(v) { prefs.edit().putStringSet("archiveUploaded", HashSet(v)).apply() }
@@ -230,20 +243,121 @@ class Store(context: Context) {
         set(v) { prefs.edit().putStringSet("permissionVisibleForms", HashSet(v)).apply() }
     val permissionCanExport: Boolean get() = permissionCanView
 
+    var activationPending: Boolean
+        get() = prefs.getBoolean("activationPending",false)
+        set(v) { prefs.edit().putBoolean("activationPending",v).apply() }
+    var activationDeviceId: String
+        get() = prefs.getString("activationDeviceId","") ?: ""
+        set(v) { prefs.edit().putString("activationDeviceId",v).apply() }
     val syncConfigured: Boolean get() = syncUrl.isNotBlank() && syncToken.isNotBlank()
 
-    fun resetSync() {
-        prefs.edit().remove("syncUrl").remove("syncToken").remove("syncCursor").remove("lastPush")
-            .remove("lastSyncAt").remove("sigUploaded").remove("archiveUploaded").apply()
+    // Only signatures drawn on this device are eligible for replay on a new server.
+    private fun drawnHere() = prefs.getStringSet("drawnHere", emptySet()).orEmpty()
+    private fun rememberLocalSignature(id: String) {
+        check(prefs.edit().putStringSet("drawnHere", drawnHere()+id)
+            .putStringSet("sigUploaded", sigUploaded-id).commit())
     }
 
     @Synchronized
-    fun entriesToPush(since: Long): List<Entry> =
-        allEntries.filter { it.id !in localOnlyEntryIds && (since == 0L || it.updatedAt > since) }
+    fun restartSyncState() {
+        check(prefs.edit().remove("syncCursor").remove("lastPush").remove("pendingV3")
+            .remove("pendingMigrated").remove("rejectedEntries").remove("rejectedItems")
+            .remove("signatureDownloads").remove("archiveUploaded")
+            .putStringSet("sigUploaded",sigUploaded-drawnHere()).commit())
+    }
 
     @Synchronized
-    fun itemsToPush(since: Long): List<Pair<String, ManagedItem>> =
-        _lists.value.flatMap { (key, items) -> items.filter { "$key:${it.id}" !in localOnlyItemKeys && (since == 0L || it.updatedAt > since) }.map { key to it } }
+    fun resetSync() {
+        if (permissionTestMode) finishTestMode()
+        restartSyncState()
+        prefs.edit().remove("syncUrl").remove("syncToken").remove("syncCursor").remove("lastPush")
+            .remove("activationPending").remove("activationDeviceId").remove("lastSyncAt").apply()
+    }
+
+    private fun abandoned() = prefs.getStringSet("abandonedUploads", emptySet()).orEmpty()
+    fun pendingEntry(id:String) = id in pending() || id in abandoned()
+    private fun pending() = prefs.getStringSet("pendingV3", emptySet()).orEmpty()
+    private fun markPending(key: String) {
+        if(permissionTestMode || pendingTestQuarantineAck) {
+            if (':' !in key) localOnlyEntryIds=localOnlyEntryIds+key
+            return
+        }
+        check(prefs.edit().putStringSet("pendingV3", pending() + key).putStringSet("abandonedUploads",abandoned()-key).commit())
+    }
+
+    @Synchronized
+    fun migratePending() {
+        // One cursor reset picks up signatures changed before this upgrade.
+        if (!prefs.getBoolean("signatureHashesV4",false)) {
+            check(prefs.edit().putLong("syncCursor",0).putBoolean("signatureHashesV4",true).commit())
+        }
+        if (prefs.getBoolean("pendingMigrated",false)) return
+        val keys = pending().toMutableSet()
+        keys.addAll(rejectedEntries + rejectedItems)
+        allEntries.filter { lastPush == 0L || it.updatedAt >= lastPush }.forEach { keys.add(it.id) }
+        _lists.value.forEach { (k,list) -> list.filter { lastPush == 0L || it.updatedAt >= lastPush }.forEach { keys.add("$k:${it.id}") } }
+        keys.removeAll(localOnlyEntryIds + localOnlyItemKeys + abandoned())
+        check(prefs.edit().putStringSet("pendingV3",keys).putBoolean("pendingMigrated",true).putLong("syncCursor",0).commit())
+    }
+
+    @Synchronized
+    fun entriesToPush() = allEntries.filter { it.id !in localOnlyEntryIds && it.id in pending() }
+
+    @Synchronized
+    fun itemsToPush() = _lists.value.flatMap { (key, items) ->
+        items.filter { "$key:${it.id}" !in localOnlyItemKeys && "$key:${it.id}" in pending() }.map { key to it }
+    }
+
+    // A rejection without a server copy is retryable until explicitly dismissed.
+    @Synchronized
+    fun abandonUpload(key:String, version:Long) {
+        val entry=entriesToPush().any { it.id==key && it.updatedAt==version && key in rejectedEntries }
+        val item=itemsToPush().any { (list,it)-> "$list:${it.id}"==key && it.updatedAt==version && key in rejectedItems }
+        if (!entry && !item) return
+        check(prefs.edit().putStringSet("pendingV3",pending()-key)
+            .putStringSet("abandonedUploads",abandoned()+key)
+            .putStringSet("rejectedEntries",rejectedEntries-key)
+            .putStringSet("rejectedItems",rejectedItems-key).commit())
+    }
+
+    fun conflicts() = prefs.getStringSet("conflictsV3", emptySet()).orEmpty()
+    @Synchronized
+    fun dismissConflict(value:String) {
+        val copy=JSONObject(value)
+        if(copy.has("form")){
+            val file=File(sigDir,"conflict-${copy.getString("id")}-${copy.getLong("updatedAt")}.png")
+            if(file.exists() && !file.delete()) return
+        }
+        check(prefs.edit().putStringSet("conflictsV3", conflicts()-value).commit())
+    }
+
+    @Synchronized
+    fun acknowledge(sent:JSONArray, rejected:JSONArray, list:Boolean, remote:JSONArray) {
+        val keys=pending().toMutableSet()
+        val copies=conflicts().toMutableSet()
+        fun key(o:JSONObject)=if(list) o.getString("list")+":"+o.getString("id") else o.getString("id")
+        val failures=(0 until rejected.length()).map { rejected.getJSONObject(it) }.associateBy { key(it) }
+        for(i in 0 until sent.length()){
+            val o=sent.getJSONObject(i)
+            val id=o.getString("id")
+            val k=key(o)
+            val current=if(list) items(o.getString("list")).find{it.id==id}?.updatedAt else allEntries.find{it.id==id}?.updatedAt
+            if(current!=o.getLong("updatedAt")) continue
+            val failure=failures[k]
+            if(failure!=null){
+                val server=failure.optJSONObject("server") ?: continue
+                copies.add(o.toString())
+                check(prefs.edit().putStringSet("conflictsV3",HashSet(copies)).commit())
+                remote.put(server)
+                if(!list) {
+                    signatureFile(id)?.let { it.copyTo(File(sigDir,"conflict-$id-$current.png"),overwrite=true); it.delete() }
+                    sigUploaded=sigUploaded+id
+                }
+            }
+            keys.remove(k)
+        }
+        check(prefs.edit().putStringSet("pendingV3",keys).commit())
+    }
 
     @Synchronized
     fun applyRemoteEntries(remote: List<Entry>) {
@@ -253,10 +367,22 @@ class Store(context: Context) {
         var changed = false
         for (r in remote) {
             val local = map[r.id]
-            if (local == null || r.updatedAt > local.updatedAt) {
+            if (r.id in pending() || r.id in localOnlyEntryIds) continue
+            if (local == null || r.updatedAt > local.updatedAt || r.id in rejectedEntries) {
+                if(local != null && r.id !in sigUploaded && signatureFile(r.id)!=null){
+                    val copy=JSONObject().put("id",local.id).put("form",local.formId)
+                        .put("updatedAt",local.updatedAt).put("name",local.signerName)
+                        .put("v",JSONObject(local.values)).put("signaturePending",true).toString()
+                    val backup=File(sigDir,"conflict-${local.id}-${local.updatedAt}.png")
+                    signatureFile(r.id)!!.copyTo(backup,overwrite=true)
+                    check(prefs.edit().putStringSet("conflictsV3",conflicts()+copy).commit())
+                    sigUploaded=sigUploaded+r.id
+                }
+                if (r.id in drawnHere()) check(prefs.edit().putStringSet("drawnHere",drawnHere()-r.id).commit())
+                if (r.id in abandoned()) check(prefs.edit().putStringSet("abandonedUploads",abandoned()-r.id).commit())
                 map[r.id] = r
                 changed = true
-                if (r.deleted) File(sigDir, "${r.id}.png").delete()
+                if (r.deleted || r.id in sigUploaded) File(sigDir, "${r.id}.png").delete()
             }
         }
         if (changed) commitEntries(map.values.toList())
@@ -268,12 +394,13 @@ class Store(context: Context) {
         var all = _lists.value
         var changed = false
         for ((key, r) in remote) {
+            if ("$key:${r.id}" in pending() || "$key:${r.id}" in localOnlyItemKeys) continue
             val current = all[key].orEmpty()
             val local = current.firstOrNull { it.id == r.id }
             if (local == null) {
                 all = all + (key to (current + r))
                 changed = true
-            } else if (r.updatedAt > local.updatedAt) {
+            } else if (r.updatedAt > local.updatedAt || "$key:${r.id}" in rejectedItems) {
                 all = all + (key to current.map { if (it.id == r.id) r else it })
                 changed = true
             }
@@ -313,8 +440,19 @@ class Store(context: Context) {
 
     fun signatureBytes(entryId: String): ByteArray? = signatureFile(entryId)?.readBytes()
 
+    var signatureDownloads: Set<String>
+        get() = prefs.getStringSet("signatureDownloads", emptySet()).orEmpty()
+        set(value) { check(prefs.edit().putStringSet("signatureDownloads",HashSet(value)).commit()) }
+
     fun saveSignatureBytes(entryId: String, bytes: ByteArray) {
-        File(sigDir, "$entryId.png").writeBytes(bytes)
+        val target = File(sigDir, "$entryId.png")
+        val temp = File.createTempFile("sig-", ".tmp", sigDir)
+        try {
+            temp.outputStream().use { it.write(bytes); it.fd.sync() }
+            check(prefs.edit().putStringSet("sigUploaded",sigUploaded+entryId)
+                .putStringSet("drawnHere",drawnHere()-entryId).commit())
+            check(temp.renameTo(target))
+        } finally { temp.delete() }
     }
 
     // ---------- JSON ----------

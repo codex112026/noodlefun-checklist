@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NF Checkliste – Verwaltung</title>
+  <style>:root { --red: #aa0d0c; --bg: #fffbf7; --card: #f3e9e4; --line: #d9c9c2; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: #222; }
+header { background: var(--red); color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; }
+header nav { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+header button { background: rgba(255,255,255,.15); color: #fff; border: 0; padding: 7px 12px; border-radius: 8px; cursor: pointer; }
+header button.active { background: #fff; color: var(--red); font-weight: 600; }
+header button.link { background: none; text-decoration: underline; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+h2 { margin: 8px 0 12px; }
+.card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+.narrow { max-width: 360px; margin: 12vh auto; }
+label { display: block; margin: 10px 0 4px; font-size: 13px; color: #555; }
+input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; }
+button { font: inherit; }
+button.primary, #loginForm button, dialog button.primary { background: var(--red); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+button.ghost { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+button.danger { background: #fff; color: var(--red); border: 1px solid var(--red); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
+.bar > * { width: auto; }
+table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--card); font-size: 13px; }
+tr.row { cursor: pointer; }
+tr.detail td { background: #fffaf6; }
+.err { color: var(--red); font-weight: 600; }
+.warn { color: var(--red); font-weight: 600; }
+.muted { color: #777; font-size: 13px; }
+.code { font-size: 36px; letter-spacing: 6px; font-weight: 700; font-family: ui-monospace, monospace; }
+dialog { border: 0; border-radius: 14px; padding: 18px; max-width: 520px; width: calc(100% - 24px); }
+dialog::backdrop { background: rgba(0,0,0,.4); }
+.actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+img.sig { max-width: 260px; max-height: 100px; background: #fff; border: 1px solid var(--line); }
+ul.lines { margin: 4px 0 8px; padding-left: 18px; }
+@media (max-width: 700px) { th, td { padding: 6px; font-size: 13px; } }
+
+/* Responsive administration layout */
+.page-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:8px 0 16px; }
+.page-heading h2 { margin:0 0 4px; }
+.page-heading p { margin:0; }
+.count-pill,.status-pill { display:inline-flex; align-items:center; border-radius:999px; padding:5px 10px; font-size:12px; font-weight:650; white-space:nowrap; background:#fff; border:1px solid var(--line); }
+.status-pill.is-active { color:#17643a; background:#e9f6ed; border-color:#b9ddc3; }
+.status-pill.is-off { color:#9b2420; background:#fff0ee; border-color:#e8c1bc; }
+.add-email-card { background:#fff; border:1px solid var(--line); }
+.section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.add-email-row { display:flex; gap:10px; align-items:center; }
+.add-email-row input { flex:1; min-width:0; }
+.email-list { display:grid; gap:16px; }
+.email-card { min-width:0; background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 2px 8px rgba(50,25,15,.045); }
+.email-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1px solid #eee3de; }
+.email-identity { display:flex; flex-direction:column; gap:3px; min-width:0; overflow-wrap:anywhere; }
+.email-identity strong { font-size:16px; }
+.email-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; padding:12px 0; }
+.permissions-panel { background:#faf6f3; border:1px solid #eee1da; border-radius:11px; padding:16px; }
+.permission-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.permission-option,.form-option { display:flex; align-items:flex-start; gap:9px; margin:0; padding:11px; background:#fff; border:1px solid var(--line); border-radius:9px; color:#222; cursor:pointer; }
+.permission-option input,.form-option input { width:17px; height:17px; flex:0 0 auto; margin:2px 0 0; accent-color:var(--red); }
+.permission-option span,.form-option span { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.permission-option small,.form-option small { color:#777; font-size:12px; }
+.permission-note { margin:12px 0; padding:9px 11px; border-left:3px solid var(--red); background:#fff; color:#555; font-size:13px; }
+.form-permissions { border-top:1px solid #e8dcd5; padding-top:14px; }
+.form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.form-option { font-size:13px; }
+.save-row { display:flex; justify-content:flex-end; margin-top:14px; }
+.empty-state { background:#fff; border:1px dashed var(--line); border-radius:12px; padding:24px; text-align:center; color:#777; }
+button:disabled { opacity:.6; cursor:wait; }
+@media (min-width:900px) { .email-list { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; } }
+@media (max-width:600px) {
+  main { padding:12px; }
+  header { padding:12px; align-items:flex-start; }
+  header nav { flex-basis:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  header nav button { min-width:0; text-align:center; padding:9px 7px; font-size:13px; }
+  header #logout { margin-left:auto; }
+  .card { padding:14px; }
+  .page-heading { align-items:flex-start; }
+  .add-email-row { align-items:stretch; flex-direction:column; }
+  .add-email-row button { width:100%; }
+  .email-card { padding:13px; }
+  .email-card-head { align-items:flex-start; flex-direction:column; }
+  .email-actions { justify-content:flex-start; }
+  .permissions-panel { padding:11px; }
+  .permission-grid { grid-template-columns:1fr; }
+  .form-grid { grid-template-columns:1fr; }
+  .section-title { align-items:flex-start; flex-direction:column; gap:3px; }
+  .save-row button { width:100%; }
+  table { display:block; overflow-x:auto; white-space:nowrap; }
+}
+
+:root{--red:#b51e25;--bg:#f5f6f8;--card:#f7f7f9;--line:#e1e4e9;--surface:#fff;--ink:#242832;--sub:#687080}body{color:var(--ink);background:var(--bg)}#app:not([hidden]){display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}header{position:sticky;top:0;height:100vh;background:#242631;color:#fff;display:flex;flex-direction:column;align-items:stretch;padding:28px 18px;gap:24px}header strong{font-size:20px;letter-spacing:-.4px;padding:8px}header nav{display:flex;flex-direction:column;gap:7px;flex:1}header nav button{text-align:left;padding:13px 14px;background:transparent;color:#d9dce4;border-radius:10px}header nav button:hover{background:#393b47}header nav button.active{background:#b51e25;color:white}header button.link{text-decoration:none;text-align:left}main{width:100%;max-width:1450px;padding:32px 38px;min-width:0}h2{font-size:27px;letter-spacing:-.5px;margin:12px 0 24px}.card,.email-card,table{background:var(--surface);border:1px solid var(--line);box-shadow:0 3px 14px #00000006;border-radius:14px}.bar{background:var(--surface);padding:18px;border:1px solid var(--line);border-radius:14px;gap:14px}.bar>div{flex:1;min-width:150px}input,select,textarea{min-height:42px;background:var(--surface);color:var(--ink)}button.primary,button.ghost,button.danger{min-height:42px;padding:10px 15px;border-radius:9px;font-weight:600}button:hover{filter:brightness(.96)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #d87b80;outline-offset:2px}th,td{padding:15px 16px}th{background:var(--card);color:var(--sub)}table{display:block;overflow:auto}table thead,table tbody{width:100%}table td{min-width:100px}table td button{margin:3px}.muted,label{color:var(--sub)}.email-list{grid-template-columns:1fr}.permissions-panel,.permission-note,.permission-option,.form-option,.count-pill,.empty-state,dialog{background:var(--surface);color:var(--ink);border-color:var(--line)}.permission-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.form-grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.actions{gap:12px;flex-wrap:wrap}.previewbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0 20px;border-bottom:1px solid var(--line);margin-bottom:20px;color:var(--sub);font-size:13px}.previewbar button{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 14px;cursor:pointer}.brandmark{display:inline-grid;place-items:center;background:#b51e25;color:white;width:38px;height:38px;border-radius:11px;margin-right:8px}.dark{--bg:#171922;--surface:#242733;--card:#2c303c;--line:#3c414e;--ink:#f0f1f5;--sub:#b0b6c4}.dark tr.detail td{background:var(--card)}.dark button.ghost,.dark button.danger{background:var(--surface);color:var(--ink)}.dark .permission-option small,.dark .form-option small{color:var(--sub)}#entriesOut:has(>table){padding:0}#entriesOut{background:var(--surface);padding:28px;border-radius:14px;border:1px solid var(--line)}@media(max-width:800px){#app:not([hidden]){display:block}header{position:static;height:auto;padding:16px;gap:12px}header nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:18px}h2{font-size:23px}.bar>div{flex-basis:100%}.previewbar{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+  <div id="login" hidden>
+    <form id="loginForm" class="card narrow">
+      <h1>NF Checkliste</h1>
+      <p>Verwaltung · 管理后台</p>
+      <label>Passwort · 密码
+        <input type="password" id="pw" autocomplete="current-password" required>
+      </label>
+      <button type="submit">Anmelden · 登录</button>
+      <p id="loginErr" class="err"></p>
+    </form>
+  </div>
+
+  <div id="app" hidden>
+    <header>
+      <strong><span class="brandmark">NF</span> Checkliste</strong>
+      <nav id="tabs">
+        <button data-tab="entries" class="active">Einträge · 记录</button>
+        <button data-tab="lists">Listen · 列表</button>
+        <button data-tab="archive">Archiv · PDF归档</button>
+        <button data-tab="export">PDF-Export · PDF导出</button>
+        <button data-tab="emails">E-Mail-Freigabe · 邮箱授权</button>
+        <button data-tab="devices">Geräte · 设备</button>
+      </nav>
+      <button id="logout" class="link">Abmelden · 退出</button>
+    </header>
+    <section style="min-width:0;padding:0 0 20px"><div class="previewbar" style="margin:0 38px"><span>NOODLE FUN / Verwaltung · 管理后台　 |　 UI Demo · 模拟数据</span><button onclick="document.body.classList.toggle('dark')">◐　主题 / Design</button></div><main id="view"></main></section>
+  </div>
+
+  <dialog id="dlg"></dialog>
+  <script>'use strict';
+
+const FORMS = [
+  { id: 'kuehl', de: 'Kühltemperaturkontrolle', zh: '冷藏温度检查' },
+  { id: 'wareneingang', de: 'Wareneingangskontrolle', zh: '进货验收检查' },
+  { id: 'reinigung', de: 'Reinigungs- und Desinfektionsplan', zh: '清洁与消毒计划' },
+  { id: 'getraenke', de: 'Getränke-Tagesprotokoll', zh: '饮料记录' },
+  { id: 'schaedlinge', de: 'Schädlingsmonitoring – Kontrollblatt', zh: '虫害检查表' },
+  { id: 'massnahme', de: 'Schädlingsmonitoring – Maßnahmenblatt', zh: '虫害措施表' },
+  { id: 'notlicht', de: 'Sicherheitsbeleuchtung – Monatsprüfung', zh: '出口标志灯 每月检查' },
+  { id: 'notlicht_jahr', de: 'Sicherheitsbeleuchtung – Jahresprüfung', zh: '出口标志灯 年度检查' },
+];
+const FORM_BY_ID = Object.fromEntries(FORMS.map((f) => [f.id, f]));
+
+const FREQ = [
+  ['täglich', 'täglich · 每天'], ['wöchentlich', 'wöchentlich · 每周'], ['monatlich', 'monatlich · 每月'],
+  ['bei Bedarf', 'bei Bedarf · 按需'], ['', 'noch offen · 待定'],
+];
+const LIST_SPECS = {
+  wareneingang: {
+    de: 'Wareneingangskontrolle · 进货验收', nameLabel: 'Prüfpunkt',
+    fields: [
+      { k: 'zh', label: 'Chinesisch · 中文名称' },
+      { k: 'criteria', label: 'Prüfkriterium · 检查标准', multiline: true },
+      { k: 'action', label: 'Maßnahme bei Abweichung · 异常处理', multiline: true },
+    ],
+  },
+  schaedlinge: {
+    de: 'Schädlingsmonitoring · 虫害监测', nameLabel: 'Kontrollpunkt',
+    fields: [
+      { k: 'zh', label: 'Chinesisch · 中文名称' },
+      { k: 'location', label: 'Kontrollbereich · 检查区域' },
+      { k: 'criteria', label: 'Prüfkriterium · 检查标准', multiline: true },
+      { k: 'action', label: 'Maßnahme bei Befall · 发现虫害时的措施', multiline: true },
+    ],
+  },
+  cleaning: {
+    de: 'Reinigungsplan · 清洁计划', nameLabel: 'Reinigungsobjekt',
+    fields: [
+      { k: 'zh', label: 'Chinesisch · 中文名称' },
+      { k: 'freq', label: 'Häufigkeit · 频率', choices: FREQ },
+      { k: 'how', label: 'Wie (Methode) · 方法', multiline: true },
+      { k: 'agent', label: 'Reinigungsmittel · 清洁剂' },
+      { k: 'contact', label: 'Einwirkzeit / Dosierung · 作用时间/用量' },
+    ],
+  },
+  drinks: { de: 'Getränke · 饮料', nameLabel: 'Name', fields: [] },
+  devices: {
+    de: 'Kühl-/Tiefkühlgeräte · 冰箱/冷冻柜', nameLabel: 'Name',
+    fields: [
+      { k: 'min', label: 'Mindest-Temperatur °C · 最低' },
+      { k: 'max', label: 'Höchst-Temperatur °C · 最高' },
+      { k: 'default', label: 'Standardtemperatur °C · 默认' },
+    ],
+  },
+  lights: {
+    de: 'Ausgangsleuchten · 出口标志灯', nameLabel: 'Name / Standort',
+    fields: [{ k: 'pos', label: 'Beschreibung · 备注' }],
+  },
+};
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const fmtDT = (ms) => { const d = new Date(ms); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtD = (ms) => fmtDT(ms).slice(0, 10);
+const isoDate = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : s || '');
+const yn = (c) => (c === 'ja' ? 'Ja' : c === 'nein' ? 'Nein' : '–');
+
+const state = { items: {}, tab: 'entries' };
+
+const demoEmails=[{email:'team@example.com',active:1,device_count:2,can_view:1,can_fill:1,can_edit:0,can_manage_forms:0,test_mode:0,visible_forms:JSON.stringify(FORMS.map(f=>f.id))}];
+const demoDevices=[{id:'d1',name:'Android · Demo',email:'team@example.com',created_at:Date.now(),last_seen:Date.now(),revoked:0}];
+const demoItems={cleaning:[{id:'c1',name:'Arbeitsfläche',active:1,attrs:{zh:'工作台',freq:'täglich',how:'Abwischen',agent:'Reiniger'}}]};
+async function api(path,opts={}) { const method=opts.method||'GET'; if(path==='/api/admin/me'||path==='/api/login'||path==='/api/logout')return {}; if(method!=='GET'){alert('Demo · 预览模式：不会修改真实数据');return {deleted:0};} if(path.includes('/items'))return {items:Object.entries(demoItems).flatMap(([list,rows])=>rows.map(r=>({...r,list})))}; if(path.includes('/entries'))return {entries:[]}; if(path.includes('/emails'))return {emails:demoEmails}; if(path.includes('/devices'))return {devices:demoDevices}; if(path.includes('/archive'))return {files:[]}; return {}; }
+function showLogin() { $('#app').hidden = true; $('#login').hidden = false; }
+function showApp() { $('#login').hidden = true; $('#app').hidden = false; }
+
+// ---------- Beschreibung eines Eintrags (wie in der App) ----------
+
+function nameOf(list, id) {
+  const it = (state.items[list] || []).find((x) => x.id === id);
+  return it ? it.name : id;
+}
+
+function describe(e) {
+  const v = e.v; const out = [];
+  const ids = (list, prefix) => {
+    const all = (state.items[list] || []).map((x) => x.id);
+    const used = Object.keys(v).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+    return [...new Set([...all, ...used])].filter((id) => Object.prototype.hasOwnProperty.call(v, prefix + id));
+  };
+  switch (e.form) {
+    case 'kuehl':
+      for (const id of ids('devices', 't.')) {
+        out.push(`${v['n.' + id] || nameOf('devices', id)}: ${v['t.' + id]} °C${v['s.' + id] ? ` (Soll ${v['s.' + id]})` : ''}${v['x.' + id] === '1' ? '  ⚠ Abweichung' : ''}`);
+      }
+      if (v.note) out.push('Abweichung / Maßnahme: ' + v.note);
+      break;
+    case 'wareneingang': {
+      out.push('Lieferant: ' + (v.supplier || '') + (v.docnr ? ' · Rn./Ls.-Nr.: ' + v.docnr : ''));
+      const n = parseInt(v.lines || '0', 10);
+      for (let i = 0; i < n; i++) {
+        out.push(`${[v[`l${i}.ware`], v[`l${i}.menge`]].filter(Boolean).join(', ')}${v[`l${i}.ware`] || v[`l${i}.menge`] ? ' · ' : ''}Verpackung ${yn(v[`l${i}.pack`])} · Frische ${yn(v[`l${i}.fresh`])} · Kennzeichnung ${yn(v[`l${i}.label`])} · Temp. OK ${yn(v[`l${i}.tempok`])} · Temp ${v[`l${i}.temp`] || '–'} · ${({ angenommen: 'Angenommen', teilweise: 'Teilweise angenommen', abgelehnt: 'Zurückgewiesen' })[v[`l${i}.accept`]] || '–'}`);
+        if (v[`l${i}.note`]) out.push('   Abweichung / Maßnahme: ' + v[`l${i}.note`]);
+      }
+      break;
+    }
+    case 'reinigung': {
+      const done = (state.items.cleaning || []).filter((x) => v['c.' + x.id] === '1').map((x) => x.name);
+      out.push(`Erledigt (${done.length}):`); done.forEach((d) => out.push('• ' + d));
+      if (v.note) out.push('Bemerkung: ' + v.note);
+      break;
+    }
+    case 'getraenke':
+      out.push(({ tag: 'Tagesverbrauch (nur Mitarbeiter + Gratisgetränke)', eingang: 'Wareneingang', bestand: 'Monatsendbestand' })[v.mode] || v.mode || '');
+      for (const d of state.items.drinks || []) if (v['d.' + d.id]) out.push(`${d.name}: ${v['d.' + d.id]}`);
+      break;
+    case 'schaedlinge':
+      for (const k of Object.keys(v).filter((x) => x.startsWith('p.')).sort()) {
+        const id = k.slice(2);
+        out.push(`${id}: ${v[k] === 'ok' ? 'In Ordnung' : v[k] === 'auffaellig' ? 'AUFFÄLLIG' : v[k]}${v['pm.' + id] ? ' – ' + v['pm.' + id] : ''}`);
+      }
+      if (v.note) out.push('Weitere Feststellungen: ' + v.note);
+      break;
+    case 'massnahme':
+      out.push('Kontrollpunkt: ' + (v.point || '–'), 'Feststellung: ' + (v.befund || ''), 'Sofortmaßnahme: ' + (v.sofort || ''));
+      if (v.weitere) out.push('Weitere Maßnahmen: ' + v.weitere);
+      if (v.nachkontrolle) out.push('Nachkontrolle am: ' + v.nachkontrolle);
+      out.push('Status: ' + (v.status === 'erledigt' ? 'Erledigt' : 'Weitere Kontrolle erforderlich'));
+      break;
+    case 'notlicht':
+      for (const id of ids('lights', 's.')) {
+        const bad = ['s', 'a', 'b'].some((p) => v[`${p}.${id}`] === 'nein');
+        out.push(`${v['n.' + id] || nameOf('lights', id)}: Sicht ${yn(v['s.' + id])} · Anzeige ${yn(v['a.' + id])} · Batteriebetrieb ${yn(v['b.' + id])}${bad ? '  ⚠ Mangel' : ''}`);
+      }
+      if (v.note) out.push('Mangel / Maßnahme: ' + v.note);
+      break;
+    case 'notlicht_jahr':
+      out.push('Prüfdatum: ' + isoDate(v.datum), 'Durchgeführt von: ' + (v.firma || 'Eigenprüfung (Betrieb)'));
+      if (v.von) out.push(`Stromkreis abgeschaltet von ${v.von} bis ${v.bis || ''} Uhr (${v.dauer || ''} Minuten)`);
+      if (v.geladen) out.push('Vorher ≥ 24 h am Netz geladen: ' + yn(v.geladen));
+      for (const id of Object.keys(v).filter((k) => k.startsWith('k.')).map((k) => k.slice(2))) {
+        out.push(`${v['n.' + id] || nameOf('lights', id)}: brennt am Ende ${yn(v['k.' + id])}`);
+      }
+      out.push('Mindestleuchtdauer 1 h erreicht: ' + yn(v.kapazitaet), 'Ergebnis: ' + (v.ergebnis === 'maengel' ? 'Mängel festgestellt' : 'ohne Mängel'));
+      if (v.mangel) out.push('Mängel / Maßnahmen: ' + v.mangel);
+      if (v.bem) out.push('Bemerkung: ' + v.bem);
+      if (v.befundnr) out.push('Prüfbefund-Nr.: ' + v.befundnr);
+      out.push('Nächste Prüfung bis: ' + isoDate(v.faellig));
+      break;
+    default: break;
+  }
+  return out;
+}
+
+function hasIssue(e) {
+  const v = e.v;
+  switch (e.form) {
+    case 'kuehl': return 'note' in v;
+    case 'wareneingang': return Object.keys(v).some((k) => k.endsWith('.note'));
+    case 'schaedlinge': return Object.values(v).includes('auffaellig');
+    case 'massnahme': return true;
+    case 'notlicht': return 'note' in v || Object.entries(v).some(([k, x]) => x === 'nein' && /^[sab]\./.test(k));
+    case 'notlicht_jahr': return v.kapazitaet === 'nein' || v.ergebnis === 'maengel';
+    default: return false;
+  }
+}
+
+// ---------- Tabs ----------
+
+async function loadItems() {
+  const { items } = await api('/api/admin/items?all=1');
+  state.items = {};
+  for (const it of items) (state.items[it.list] ||= []).push(it);
+}
+
+async function viewEntries() {
+  const now = new Date();
+  const month = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  $('#view').innerHTML = `
+    <h2>Einträge · 记录</h2>
+    <div class="actions"><button class="danger" id="deleteAllEntries">Alle Einträge löschen · 删除全部记录（管理员）</button></div>
+    <p class="muted">仅管理员可执行。操作会影响中央数据库中的全部检查记录，并同步到设备。</p>
+    <div class="bar">
+      <div><label>Formular · 表格</label>
+        <select id="fForm"><option value="">Alle · 全部</option>${FORMS.map((f) => `<option value="${f.id}">${esc(f.de)} · ${esc(f.zh)}</option>`).join('')}</select></div>
+      <div><label>Monat · 月份</label><input type="month" id="fMonth" value="${month}"></div>
+      <button class="primary" id="fLoad">Laden · 加载</button>
+    </div>
+    <div id="entriesOut" class="muted">…</div>`;
+  const load = async () => {
+    await loadItems();
+    const [y, m] = $('#fMonth').value.split('-').map(Number);
+    const from = new Date(y, m - 1, 1).getTime(); const to = new Date(y, m, 1).getTime();
+    const form = $('#fForm').value;
+    const { entries } = await api(`/api/admin/entries?from=${from}&to=${to}&limit=1000${form ? '&form=' + form : ''}`);
+    if (!entries.length) { $('#entriesOut').innerHTML = 'Keine Einträge. · 没有记录。'; return; }
+    $('#entriesOut').innerHTML = `<table><thead><tr><th>Datum · 日期</th><th>Formular · 表格</th><th>Name · 姓名</th><th></th></tr></thead><tbody>${
+      entries.map((e) => `<tr class="row" data-id="${e.id}"><td>${fmtDT(e.t)}</td><td>${esc(FORM_BY_ID[e.form]?.de || e.form)}</td><td>${esc(e.name)}${e.v._editedAt ? ' <span class="muted">(geändert)</span>' : ''}</td><td>${hasIssue(e) ? '<span class="warn">⚠</span>' : ''}</td></tr>`).join('')
+    }</tbody></table>`;
+    const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
+    document.querySelectorAll('#entriesOut tr.row').forEach((tr) => tr.addEventListener('click', () => {
+      const next = tr.nextElementSibling;
+      if (next && next.classList.contains('detail')) { next.remove(); return; }
+      const e = byId[tr.dataset.id];
+      const d = document.createElement('tr'); d.className = 'detail';
+      d.innerHTML = `<td colspan="4"><ul class="lines">${describe(e).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+        ${e.hasSig ? `<img class="sig" src="/api/sig/${e.id}" alt="Unterschrift">` : ''}
+        <div class="actions"><button class="danger" data-del="${e.id}">Löschen · 删除</button></div></td>`;
+      tr.after(d);
+      d.querySelector('[data-del]').addEventListener('click', async () => {
+        if (!confirm('Eintrag wirklich löschen? · 确定删除这条记录？\n(wird auch auf den Geräten gelöscht · 设备上也会删除)')) return;
+        await api('/api/admin/entries/' + e.id, { method: 'DELETE' });
+        load();
+      });
+    }));
+  };
+  $('#deleteAllEntries').addEventListener('click', async () => {
+    const typed = prompt('危险操作：删除中央数据库全部检查记录。请输入：ALLE EINTRÄGE LÖSCHEN');
+    if (typed !== 'ALLE EINTRÄGE LÖSCHEN') { if (typed !== null) alert('确认文字不一致，未执行删除。'); return; }
+    if (!confirm('最后确认：将删除中央数据库中的全部检查记录，并同步到设备。此操作不可轻易撤销。')) return;
+    try { const r = await api('/api/admin/entries/delete-all', { method: 'POST', body: { confirmText: typed } }); alert(`已标记删除 ${r.deleted} 条记录。`); load(); }
+    catch (e) { alert(e.message); }
+  });
+  $('#fLoad').addEventListener('click', () => load().catch((e) => { $('#entriesOut').innerHTML = `<span class="err">${esc(e.message)}</span>`; }));
+  load().catch((e) => { $('#entriesOut').innerHTML = `<span class="err">${esc(e.message)}</span>`; });
+}
+
+async function viewLists() {
+  await loadItems();
+  const cur = state.currentList || 'cleaning';
+  const spec = LIST_SPECS[cur];
+  const rows = (state.items[cur] || []).filter((x) => !x.deleted);
+  $('#view').innerHTML = `
+    <h2>Listen · 列表</h2>
+    <div class="bar">
+      <div><label>Liste · 列表</label>
+        <select id="lSel">${Object.entries(LIST_SPECS).map(([k, s]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(s.de)}</option>`).join('')}</select></div>
+      <button class="primary" id="lNew">+ Neu · 新增</button>
+    </div>
+    <p class="muted">Löschen entfernt den Eintrag aus App und Formularen; bisherige Aufzeichnungen und PDFs bleiben erhalten. · 删除后该项从app和表格中消失，已有记录和PDF不受影响。</p>
+    <table><thead><tr><th>${esc(spec.nameLabel)}</th>${spec.fields.map((f) => `<th>${esc(f.label.split(' · ')[0])}</th>`).join('')}<th>Aktiv</th><th></th></tr></thead><tbody>${
+      rows.map((it) => `<tr><td>${esc(it.name)}</td>${spec.fields.map((f) => `<td>${esc(it.attrs[f.k] || '')}</td>`).join('')}<td>${it.active ? 'ja' : 'nein'}</td>
+        <td><button class="ghost" data-edit="${it.id}">Bearbeiten</button> <button class="danger" data-del="${it.id}">Löschen</button></td></tr>`).join('') || `<tr><td colspan="${spec.fields.length + 3}" class="muted">Noch keine Einträge – sie erscheinen nach der ersten Synchronisierung der App. · 还没有数据，手机首次同步后会出现。</td></tr>`
+    }</tbody></table>`;
+  $('#lSel').addEventListener('change', (e) => { state.currentList = e.target.value; viewLists(); });
+  $('#lNew').addEventListener('click', () => editItem(cur, null));
+  document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editItem(cur, rows.find((x) => x.id === b.dataset.edit))));
+  document.querySelectorAll('#view [data-del]').forEach((b) => b.addEventListener('click', async () => {
+    const it = rows.find((x) => x.id === b.dataset.del);
+    if (!confirm(`„${it.name}“ löschen? · 删除“${it.name}”？`)) return;
+    await api(`/api/admin/items/${cur}/${it.id}`, { method: 'DELETE' });
+    viewLists();
+  }));
+}
+
+function editItem(list, item) {
+  const spec = LIST_SPECS[list];
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form method="dialog" id="itemForm">
+    <h3>${item ? 'Bearbeiten · 编辑' : 'Neu · 新增'}</h3>
+    <label>${esc(spec.nameLabel)}</label><input id="iName" value="${esc(item?.name || '')}" required>
+    ${spec.fields.map((f) => `<label>${esc(f.label)}</label>${
+      f.choices ? `<select data-k="${f.k}">${f.choices.map(([v, l]) => `<option value="${esc(v)}" ${(item?.attrs[f.k] || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+        : f.multiline ? `<textarea data-k="${f.k}" rows="3">${esc(item?.attrs[f.k] || '')}</textarea>`
+          : `<input data-k="${f.k}" value="${esc(item?.attrs[f.k] || '')}">`}`).join('')}
+    <label><input type="checkbox" id="iActive" style="width:auto" ${item?.active === false ? '' : 'checked'}> Aktiv · 启用</label>
+    <p id="iErr" class="err"></p>
+    <div class="actions"><button type="button" class="ghost" id="iCancel">Abbrechen</button><button class="primary" type="submit">Speichern · 保存</button></div>
+  </form>`;
+  dlg.showModal();
+  $('#iCancel').addEventListener('click', () => dlg.close());
+  $('#itemForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const attrs = { ...(item?.attrs || {}) };
+    dlg.querySelectorAll('[data-k]').forEach((el) => { attrs[el.dataset.k] = el.value.trim(); });
+    delete attrs.deleted;
+    const body = { name: $('#iName').value.trim(), attrs, active: $('#iActive').checked };
+    try {
+      if (item) await api(`/api/admin/items/${list}/${item.id}`, { method: 'PUT', body });
+      else await api(`/api/admin/items/${list}`, { method: 'POST', body });
+      dlg.close();
+      viewLists();
+    } catch (e) { $('#iErr').textContent = e.message; }
+  });
+}
+
+function archiveTitle(name) {
+  const m = name.match(/^(\d{4})-(\d{2})_(.+)\.pdf$/);
+  if (!m) return name;
+  const months = ['Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const f = FORM_BY_ID[m[3]];
+  return `${months[Number(m[2]) - 1]} ${m[1]} – ${f ? f.de : m[3]}`;
+}
+
+async function viewExport() {
+  const { emails } = await api('/api/admin/emails');
+  const now = new Date();
+  const fromDefault = `${now.getFullYear()}-${pad(now.getMonth()+1)}-01`;
+  const toDefault = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+  $('#view').innerHTML = `
+    <h2>PDF-Export · PDF导出中心</h2>
+    <p class="muted">管理员可跨越设备权限导出记录。可按邮箱、表格和日期筛选；导出后可保存 PDF 或打印。· 管理员可以导出所有邮箱的数据，不受员工设备权限限制。</p>
+    <div class="card">
+      <div class="bar"><div><label>E-Mail · 邮箱</label><select id="xEmail"><option value="">Alle E-Mails · 全部邮箱</option>${emails.map(e=>`<option value="${esc(e.email)}">${esc(e.email)}</option>`).join('')}</select></div>
+      <div><label>Formular · 表格</label><select id="xForm"><option value="">Alle Formulare · 全部表格</option>${FORMS.map(f=>`<option value="${f.id}">${esc(f.de)} · ${esc(f.zh)}</option>`).join('')}</select></div>
+      <div><label>Von · 开始日期</label><input id="xFrom" type="date" value="${fromDefault}"></div><div><label>Bis · 结束日期</label><input id="xTo" type="date" value="${toDefault}"></div>
+      <button class="primary" id="xPreview">Vorschau · 预览记录</button></div><div id="xOut" class="muted">Bitte Filter wählen und Vorschau laden. · 请选择条件并加载预览。</div>
+    </div>`;
+  $('#xPreview').addEventListener('click', async () => {
+    const from = new Date($('#xFrom').value+'T00:00:00').getTime();
+    const toDate = new Date($('#xTo').value+'T00:00:00'); toDate.setDate(toDate.getDate()+1);
+    if (!Number.isFinite(from) || !$('#xTo').value || toDate.getTime() <= from) { $('#xOut').innerHTML='<span class="err">Bitte einen gültigen Zeitraum wählen. · 日期范围无效。</span>'; return; }
+    const q = new URLSearchParams({from:String(from),to:String(toDate.getTime()),limit:'1000'});
+    if ($('#xEmail').value) q.set('email',$('#xEmail').value);
+    if ($('#xForm').value) q.set('form',$('#xForm').value);
+    $('#xOut').textContent='Laden…';
+    try {
+      await loadItems(); const {entries}=await api('/api/admin/entries?'+q.toString());
+      state.exportEntries=entries;
+      $('#xOut').innerHTML=`<div class="bar"><strong>${entries.length} Einträge · 条记录</strong><button class="primary" id="xPdf" ${entries.length?'':'disabled'}>PDF speichern / Drucken · 导出PDF</button></div>`+
+        (entries.length?`<table><thead><tr><th>Datum</th><th>Formular</th><th>Name</th></tr></thead><tbody>${entries.map(e=>`<tr><td>${fmtDT(e.t)}</td><td>${esc(FORM_BY_ID[e.form]?.de||e.form)}</td><td>${esc(e.name)}</td></tr>`).join('')}</tbody></table>`:'Keine Einträge im Zeitraum. · 此日期范围没有记录。');
+      $('#xPdf')?.addEventListener('click',()=>printEntries(state.exportEntries));
+    } catch(e) { $('#xOut').innerHTML=`<span class="err">${esc(e.message)}</span>`; }
+  });
+}
+
+function printEntries(entries) {
+  const title='NOODLE FUN – Checklistenbericht';
+  const blocks=entries.map(e=>`<article><h2>${esc(FORM_BY_ID[e.form]?.de||e.form)}</h2><p><b>Datum:</b> ${esc(fmtDT(e.t))} &nbsp; <b>Name:</b> ${esc(e.name)}</p><ul>${describe(e).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></article>`).join('');
+  const w=window.open('','_blank'); if(!w){alert('Bitte Pop-ups für diese Seite erlauben.');return;}
+  w.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${title}</title><style>@page{size:A4;margin:16mm}body{font:12px Arial,sans-serif;color:#111}h1{font-size:20px;border-bottom:2px solid #222;padding-bottom:8px}h2{font-size:15px;margin-bottom:5px}article{break-inside:avoid;border-bottom:1px solid #bbb;padding:8px 0}p{font-size:11px}li{margin:3px 0}.meta{color:#555;font-size:10px}@media print{button{display:none}}</style></head><body><h1>${title}</h1><p class="meta">Erstellt: ${esc(fmtDT(Date.now()))} · ${entries.length} Einträge</p>${blocks}<script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+
+async function viewArchive() {
+  const { files } = await api('/api/admin/archive');
+  $('#view').innerHTML = `
+    <h2>PDF-Archiv · PDF归档</h2>
+    <p class="muted">Monatsberichte werden von den Geräten nach Monatsende hochgeladen. Hier können sie gelöscht werden – am Gerät geht das nicht. · 月度报告由设备在月底后上传；只有在这里才能删除，手机上不能删除。</p>
+    <table><thead><tr><th>Bericht · 报告</th><th>Größe</th><th>Hochgeladen</th><th></th></tr></thead><tbody>${
+      files.map((f) => `<tr><td>${esc(archiveTitle(f.name))}</td><td>${Math.round(f.size / 1024)} KB</td><td>${fmtDT(f.uploaded_at)}</td>
+        <td><a href="/api/admin/archive/${encodeURIComponent(f.name)}" target="_blank" rel="noopener"><button class="ghost">Öffnen · 打开</button></a>
+        <button class="danger" data-del="${esc(f.name)}">Löschen · 删除</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Noch keine Berichte. · 暂无。</td></tr>'
+    }</tbody></table>`;
+  document.querySelectorAll('#view [data-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('PDF wirklich löschen? Es wird auch von den Geräten entfernt. · 确定删除？设备上的副本也会被删除。')) return;
+    await api('/api/admin/archive/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+    viewArchive();
+  }));
+}
+
+async function viewEmails() {
+  const { emails } = await api('/api/admin/emails');
+  $('#view').innerHTML = `
+    <section class="page-heading"><div><h2>E-Mail-Freigabe · 邮箱授权</h2><p class="muted">邮箱授权、设备数量与权限统一管理。相同邮箱下的所有设备共享权限。</p></div><span class="count-pill">${emails.length} E-Mail(s)</span></section>
+    <section class="card add-email-card">
+      <div class="section-title"><strong>授权新邮箱 · Neue Freigabe</strong></div>
+      <div class="add-email-row"><input id="emailNew" type="email" placeholder="name@example.com" aria-label="E-Mail-Adresse"><button class="primary" id="emailAdd">Hinzufügen · 添加</button></div>
+      <p class="muted">App 输入邮箱必须与这里完全一致，区分大小写，自动去除前后空格。</p>
+    </section>
+    <div class="email-list">${emails.map((e) => { const forms = JSON.parse(e.visible_forms || '[]'); return `
+      <section class="email-card" data-test-mode="${e.test_mode ? 1 : 0}">
+        <div class="email-card-head"><div class="email-identity"><strong>${esc(e.email)}</strong><span class="muted">${e.device_count} 台设备</span></div><span class="status-pill ${e.active ? 'is-active' : 'is-off'}">${e.active ? 'Aktiv · 已启用' : 'Deaktiviert · 已停用'}</span></div>
+        <div class="email-actions">${e.active ? `<button class="danger" data-email-off="${encodeURIComponent(e.email)}">Deaktivieren · 停用</button>` : `<button class="ghost" data-email-on="${encodeURIComponent(e.email)}">Aktivieren · 启用</button>`}<button class="danger" data-email-del="${encodeURIComponent(e.email)}">Löschen · 删除</button></div>
+        <div class="permissions-panel"><div class="section-title"><strong>权限设置 · Berechtigungen</strong><span class="muted">同邮箱设备统一生效</span></div>
+          <div class="permission-grid">
+            <label class="permission-option"><input type="checkbox" data-perm="can_view" ${e.can_view ? 'checked' : ''}><span><b>查看表格</b><small>Lesen / Anzeigen</small></span></label>
+            <label class="permission-option"><input type="checkbox" data-perm="can_fill" ${e.can_fill ? 'checked' : ''}><span><b>填写新记录</b><small>Neue Einträge</small></span></label>
+            <label class="permission-option"><input type="checkbox" data-perm="can_edit" ${e.can_edit ? 'checked' : ''}><span><b>修改已有记录</b><small>Einträge bearbeiten</small></span></label>
+            <label class="permission-option"><input type="checkbox" data-perm="can_manage_forms" ${e.can_manage_forms ? 'checked' : ''}><span><b>本表设置</b><small>Formular-Einstellungen · 管理本表项目及设置</small></span></label>
+            <label class="permission-option test-mode-option"><input type="checkbox" data-test-mode ${e.test_mode ? 'checked' : ''}><span><b>测试阶段 · Testmodus</b><small>该邮箱所有设备只在本地测试，不读写中央共享数据</small></span></label>
+          </div>
+          <p class="permission-note">有查看权限时，默认允许 PDF 导出、发送和保存到本地。</p>
+          <div class="form-permissions"><div class="section-title"><strong>可见表格 · Sichtbare Formulare</strong><span class="muted">勾选允许显示的表格</span></div><div class="form-grid">${FORMS.map(f => `<label class="form-option"><input type="checkbox" data-form="${f.id}" ${forms.includes(f.id) ? 'checked' : ''}><span>${esc(f.de)}<small>${esc(f.zh)}</small></span></label>`).join('')}</div></div>
+          <div class="save-row"><button class="primary" data-save-perms="${encodeURIComponent(e.email)}">保存权限 · Rechte speichern</button></div>
+        </div>
+      </section>`; }).join('') || '<div class="empty-state">Noch keine freigegebenen E-Mail-Adressen. · 暂无授权邮箱。</div>'}</div>`;
+  $('#emailAdd').addEventListener('click', async () => {
+    const email = $('#emailNew').value.trim(); if (!email) return;
+    await api('/api/admin/emails', { method: 'POST', body: { email } }); viewEmails();
+  });
+  document.querySelectorAll('[data-email-off],[data-email-on]').forEach((b) => b.addEventListener('click', async () => {
+    const email = decodeURIComponent(b.dataset.emailOff || b.dataset.emailOn); const active = !!b.dataset.emailOn;
+    if (!active && !confirm('E-Mail deaktivieren? Zugehörige Geräte verlieren sofort die Synchronisierung. · 停用邮箱？关联设备将立即失去同步权限。')) return;
+    await api(`/api/admin/emails/${encodeURIComponent(email)}/status`, { method: 'POST', body: { active } }); viewEmails();
+  }));
+  document.querySelectorAll('[data-email-del]').forEach((b) => b.addEventListener('click', async () => {
+    const email = decodeURIComponent(b.dataset.emailDel); if (!confirm(`E-Mail ${email} löschen? Zugehörige Geräte werden gesperrt. · 确定删除并停用关联设备？`)) return;
+    await api(`/api/admin/emails/${encodeURIComponent(email)}`, { method: 'DELETE' }); viewEmails();
+  }));
+  document.querySelectorAll('[data-test-mode]').forEach((cb) => cb.addEventListener('change', () => {
+    const card = cb.closest('.email-card');
+    const email = card.querySelector('.email-identity strong').textContent.trim();
+    if (!cb.checked && card.dataset.testMode === '1') {
+      const typed = prompt(`结束测试阶段需要完整输入邮箱地址：\n${email}`);
+      if (typed !== email) {
+        cb.checked = true;
+        card.dataset.confirmEmail = '';
+        alert('邮箱不完全一致，测试阶段保持开启。· E-Mail stimmt nicht exakt überein.');
+        return;
+      }
+      card.dataset.confirmEmail = typed;
+    } else if (cb.checked) {
+      card.dataset.confirmEmail = '';
+    }
+  }));
+  document.querySelectorAll('[data-save-perms]').forEach((b) => b.addEventListener('click', async () => {
+    const card = b.closest('.email-card');
+    const canView = !!card.querySelector('[data-perm="can_view"]').checked;
+    const canFill = !!card.querySelector('[data-perm="can_fill"]').checked;
+    const canEdit = !!card.querySelector('[data-perm="can_edit"]').checked;
+    const canManageForms = !!card.querySelector('[data-perm="can_manage_forms"]').checked;
+    const testMode = !!card.querySelector('[data-test-mode]').checked;
+    const confirmEmail = card.dataset.confirmEmail || '';
+    const visibleForms = [...card.querySelectorAll('[data-form]:checked')].map(x => x.dataset.form);
+    b.disabled = true; b.textContent = 'Speichern… · 保存中';
+    try { await api(`/api/admin/emails/${b.dataset.savePerms}/permissions`, { method: 'POST', body: { canView, canFill, canEdit, canManageForms, visibleForms, testMode, confirmEmail } }); viewEmails(); }
+    catch (e) { b.disabled = false; b.textContent = '保存权限 · Rechte speichern'; alert(e.message); }
+  }));
+}
+
+async function viewDevices() {
+  const { devices } = await api('/api/admin/devices');
+  $('#view').innerHTML = `
+    <h2>Geräte · 设备</h2>
+    <p class="muted">Geräte werden durch eine freigegebene E-Mail-Adresse aktiviert. Einzelne Geräte können hier separat gesperrt werden. · 设备通过授权邮箱激活，也可以在这里单独撤销某台设备。</p>
+    <table><thead><tr><th>Gerät · 设备</th><th>E-Mail</th><th>Aktiviert</th><th>Zuletzt aktiv</th><th>Status</th><th></th></tr></thead><tbody>${
+      devices.map((d) => `<tr><td>${esc(d.name)}</td><td>${esc(d.email || '–')}</td><td>${fmtDT(d.created_at)}</td><td>${d.last_seen ? fmtDT(d.last_seen) : '–'}</td><td>${d.revoked ? '<span class="warn">gesperrt</span>' : 'aktiv'}</td><td>${d.revoked ? '' : `<button class="danger" data-rev="${d.id}">Sperren · 停用</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Noch keine Geräte. · 暂无设备。</td></tr>'
+    }</tbody></table>`;
+  document.querySelectorAll('[data-rev]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Gerät sperren? Es kann dann nicht mehr synchronisieren. · 停用该设备？之后它无法再同步。')) return;
+    await api(`/api/admin/devices/${b.dataset.rev}/revoke`, { method: 'POST' });
+    viewDevices();
+  }));
+}
+
+const VIEWS = { entries: viewEntries, lists: viewLists, archive: viewArchive, export: viewExport, emails: viewEmails, devices: viewDevices };
+
+function openTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  Promise.resolve(VIEWS[tab]()).catch((e) => { $('#view').innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+}
+
+document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.tab)));
+$('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); showLogin(); });
+$('#loginForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  $('#loginErr').textContent = '';
+  try {
+    await api('/api/login', { method: 'POST', body: { password: $('#pw').value } });
+    $('#pw').value = '';
+    showApp();
+    openTab('entries');
+  } catch (e) { $('#loginErr').textContent = e.message; }
+});
+
+api('/api/admin/me').then(() => { showApp(); openTab('entries'); }).catch(() => showLogin());
+</script>
+</body>
+</html>

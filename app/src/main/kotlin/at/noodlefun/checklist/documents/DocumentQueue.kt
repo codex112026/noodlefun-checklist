@@ -41,7 +41,7 @@ internal class UploadConfig(val base: String, val app: String, val token: String
             val n=o.getJSONObject("naming")
             val cfg=UploadConfig(httpsOrigin(o.getString("baseUrl")),o.getString("applicationId"),o.getString("token"),
                 Naming(n.getString("date"),n.getString("separator"),n.getString("order")),o.getInt("keepDays"))
-            require(Regex("^[a-z][a-z0-9_-]{0,47}$").matches(cfg.app) && Regex("^[a-f0-9]{64}$").matches(cfg.token) && cfg.keepDays in 0..3650)
+            require(Regex("^[a-z][a-z0-9_-]{0,47}$").matches(cfg.app) && validHomeDropToken(cfg.token) && cfg.keepDays in 0..3650)
             cfg.naming.filename(LocalDate.of(2026,1,1),DocumentInfo("test","LS","1"))
             return cfg
         }
@@ -54,7 +54,7 @@ internal class DocumentQueue(private val context: Context) {
     private val dir=File(context.filesDir,"documents-v1").apply{mkdirs()}
     private val jobs=File(dir,"jobs").apply{mkdirs()}
     private val scans=File(dir,"scans").apply{mkdirs()}
-    private val lock=Any()
+
     fun pendingDraft(owner:String):File? = File(scans,(owner.ifEmpty{"local"})+".pdf").takeIf{it.isFile&&it.length()>0}
     fun saveDraft(owner:String,uri:Uri):File {
         val dst=File(scans,(owner.ifEmpty{"local"})+".pdf")
@@ -76,25 +76,25 @@ internal class DocumentQueue(private val context: Context) {
         .mapNotNull{f->val a=AtomicFile(f);a.readJson()?.let{a to it}}
     fun spool(id:String)=File(jobs,"$id.pdf")
     private fun names():Set<String> = entries().map{it.second.optString("name")}.toSet()
-    private fun chooseName(original:String):String {
+    private fun chooseName(original:String,test:Boolean):String {
         val existing=names()
         var name=original;var n=2
-        while(name in existing || publicExists(name)){name=original.removeSuffix(".pdf")+"_"+n+++".pdf"}
+        while(name in existing || publicExists(name,test)){name=original.removeSuffix(".pdf")+"_"+n+++".pdf"}
         return name
     }
-    private fun publicExists(name:String):Boolean {
-        if(Build.VERSION.SDK_INT < 29)return File(legacyDirectory(),name).exists()
+    private fun publicExists(name:String,test:Boolean):Boolean {
+        if(Build.VERSION.SDK_INT < 29)return File(legacyDirectory(test),name).exists()
         return context.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,arrayOf(MediaStore.MediaColumns._ID),
-            "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",arrayOf(name,RELATIVE),null)?.use{it.moveToFirst()}?:false
+            "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",arrayOf(name,relative(test)),null)?.use{it.moveToFirst()}?:false
     }
-    private fun legacyDirectory()=File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)?:File(context.filesDir,"documents"),"Noodlefun").apply{
+    private fun legacyDirectory(test:Boolean)=File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)?:File(context.filesDir,"documents"),if(test)"Noodlefun-Test" else "Noodlefun").apply{
         mkdirs(); File(this,".nomedia").createNewFile()
     }
     /** Publish only after copy + read-back digest verification. A MediaStore pending
      * row is never exposed until the bytes are complete. */
-    private fun publish(src:File,name:String,hash:String,reserved:(Uri,String)->Unit):Uri {
+    private fun publish(src:File,name:String,hash:String,test:Boolean,reserved:(Uri,String)->Unit):Uri {
         if(Build.VERSION.SDK_INT < 29){
-            val target=File(legacyDirectory(), name)
+            val target=File(legacyDirectory(test), name)
             require(target.createNewFile())
             val uri=FileProvider.getUriForFile(context,context.packageName+".fileprovider",target)
             try {reserved(uri,name);src.inputStream().use{input->target.outputStream().use{input.copyTo(it);it.fd.sync()}};require(shaFile(target)==hash)}
@@ -102,7 +102,7 @@ internal class DocumentQueue(private val context: Context) {
             return uri
         }
         val resolver=context.contentResolver
-        val values=ContentValues().apply{put(MediaStore.MediaColumns.DISPLAY_NAME,name);put(MediaStore.MediaColumns.MIME_TYPE,"application/pdf");put(MediaStore.MediaColumns.RELATIVE_PATH,RELATIVE);put(MediaStore.MediaColumns.IS_PENDING,1)}
+        val values=ContentValues().apply{put(MediaStore.MediaColumns.DISPLAY_NAME,name);put(MediaStore.MediaColumns.MIME_TYPE,"application/pdf");put(MediaStore.MediaColumns.RELATIVE_PATH,relative(test));put(MediaStore.MediaColumns.IS_PENDING,1)}
         val uri=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values)?:error("Storage unavailable")
         try{
             val actual=resolver.query(uri,arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}
@@ -123,11 +123,12 @@ internal class DocumentQueue(private val context: Context) {
     }.getOrNull()
 
     fun finalize(owner:String,info:DocumentInfo,config:UploadConfig?,eligible:Boolean):JSONObject = synchronized(lock) {
+        val test=owner.startsWith("test-")
         val draft=pendingDraft(owner)?:error("Scan unavailable")
         val hash=shaFile(draft)
         val day=java.time.Instant.ofEpochMilli(draft.lastModified()).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
         val category=info.type.lowercase()
-        val initialName=(config?.naming?:Naming()).filename(day,info)
+        val initialName=(if(test)"TEST_" else "")+(config?.naming?:Naming()).filename(day,info)
         val previous=entries().firstOrNull{(_,j)->j.optString("owner")==owner && j.optString("status")=="publishing" &&
             j.optString("sha256")==hash && j.optString("initialName")==initialName && j.optString("category")==category}
         val (meta,job)=previous?:run{
@@ -139,14 +140,15 @@ internal class DocumentQueue(private val context: Context) {
                 require(f.createNewFile())
                 draft.inputStream().use{input->f.outputStream().use{input.copyTo(it);it.fd.sync()}}
                 require(shaFile(f)==hash)
-                val j=JSONObject().put("id",id).put("name",chooseName(initialName)).put("initialName",initialName).put("sha256",hash)
+                val j=JSONObject().put("id",id).put("name",chooseName(initialName,test)).put("initialName",initialName).put("sha256",hash)
                     .put("size",f.length()).put("owner",owner).put("category",category)
                     .put("destination",config?.destination.orEmpty()).put("status","publishing")
-                    .put("eligible",eligible && owner.isNotBlank()).put("created",System.currentTimeMillis())
+                    .put("eligible",mayUploadScan(owner,eligible)).put("created",System.currentTimeMillis())
                 m.writeJson(j)
                 m to j
             }catch(e:Exception){if(m.readJson()==null)f.delete();throw e}
         }
+        if(!mayUploadScan(owner,eligible)) job.put("eligible",false)
         val f=spool(job.getString("id"))
         require(f.isFile && shaFile(f)==hash)
         var uri=job.optString("uri").takeIf{it.isNotBlank()}?.let(Uri::parse)
@@ -162,8 +164,8 @@ internal class DocumentQueue(private val context: Context) {
                 val isPending=runCatching{context.contentResolver.query(uri,arrayOf(MediaStore.MediaColumns.IS_PENDING),null,null,null)?.use{it.moveToFirst()&&it.getInt(0)==1}}.getOrNull()==true
                 if(isPending)context.contentResolver.delete(uri,null,null)
             }
-            if(publicExists(job.getString("name")))job.put("name",chooseName(initialName))
-            uri=publish(f,job.getString("name"),hash){newUri,actual->job.put("uri",newUri.toString()).put("name",actual);meta.writeJson(job)}
+            if(publicExists(job.getString("name"),test))job.put("name",chooseName(initialName,test))
+            uri=publish(f,job.getString("name"),hash,test){newUri,actual->job.put("uri",newUri.toString()).put("name",actual);meta.writeJson(job)}
         }
         job.put("uri",uri.toString()).put("status",if(job.getBoolean("eligible"))"pending" else "local")
         meta.writeJson(job)
@@ -183,7 +185,26 @@ internal class DocumentQueue(private val context: Context) {
             job.put("localRemoved",true);meta.writeJson(job)
         }
     }
-    companion object {private const val RELATIVE="Download/Noodlefun Checklist/Documents/"}
+    // Only explicit user recovery, with original immutable ID and verified spool.
+    fun held(owner:String):List<JSONObject> = entries().map{it.second}.filter{
+        it.optBoolean("eligible") && !it.optString("owner").startsWith("test-") &&
+          (it.optString("status")=="quarantine" || (it.optString("status")=="pending" && it.optString("owner")!=owner))
+    }
+    fun requeue(id:String,owner:String,destination:String,confirmDestinationChange:Boolean=false):Boolean = synchronized(lock){
+        require(owner.isNotBlank()&&!owner.startsWith("test-"))
+        val pair=entries().firstOrNull{it.second.optString("id")==id}?:return@synchronized false
+        val (meta,j)=pair
+        if(!mayRecoverDocument(j.optBoolean("eligible"),j.optString("status"),j.optString("owner"),owner,j.optString("destination"),destination) && !(confirmDestinationChange && j.optBoolean("eligible") && j.optString("owner")==owner && j.optString("status")=="quarantine" && j.optString("lastError")=="destination_changed" && destination.isNotBlank()))return@synchronized false
+        val f=spool(id)
+        if(!f.isFile||shaFile(f)!=j.optString("sha256"))return@synchronized false
+        j.put("owner",owner).put("destination",destination).put("status","pending").remove("lastError")
+        meta.writeJson(j)
+        true
+    }
+    companion object {
+        private val lock=Any()
+        private fun relative(test:Boolean)=if(test)"Download/Noodlefun Checklist/Test Documents/" else "Download/Noodlefun Checklist/Documents/"
+    }
 }
 private fun java.io.InputStream.readNBytesCompat(n:Int):ByteArray {
     val b=ByteArray(n);var p=0;while(p<n){val k=read(b,p,n-p);if(k<0)break;p+=k};return b.copyOf(p)

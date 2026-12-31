@@ -4,9 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +47,7 @@ fun KontrollblattScreen(vm: AppViewModel) {
     val def = Forms.schaedlinge
 
     FormScreen(def.de, def.zh, onBack = vm::back, badge = true) {
-        Text("Alle 8 Kontrollpunkte laut Plan prüfen. · 按平面图检查全部 8 个点位。", style = MaterialTheme.typography.bodyMedium)
+        Text("Alle 8 Kontrollpunkte laut Plan prüfen. · 按平面图检查全部8个点位。", style = MaterialTheme.typography.bodyMedium)
         for (p in Forms.pestPoints) {
             SectionCard {
                 Text(
@@ -150,7 +148,7 @@ fun MassnahmeScreen(vm: AppViewModel) {
         if (abnormalPoints.isEmpty() && availablePoints.isEmpty()) {
             InfoNote("Im letzten Kontrollblatt wurde keine Auffälligkeit festgestellt. Das Maßnahmenblatt ist daher nicht verfügbar.\n最近一次检查没有发现异常，因此无需填写措施表。")
         } else if (availablePoints.isEmpty()) {
-            InfoNote("Alle auffälligen Kontrollpunkte dieses Kontrollblatts sind als erledigt dokumentiert. Änderungen sind nur im Verlauf möglich.\n本次检查的异常点位均已完成；如需修改，请在历史记录中操作。")
+            InfoNote("Alle Maßnahmen erledigt. Änderungen im Verlauf.\n措施已完成，可在历史记录中修改。")
         } else {
             RadioList(
                 options = availablePoints.map { it.id to "${it.id} · ${it.position}" },

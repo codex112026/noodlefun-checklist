@@ -16,7 +16,7 @@ import java.net.URLEncoder
 
 class SyncException(message: String) : Exception(message)
 
-data class SyncResult(val pushedEntries: Int, val pulledEntries: Int, val pulledItems: Int)
+data class SyncResult(val pushedEntries: Int, val pulledEntries: Int, val pulledItems: Int, val rejected: Int = 0, val archiveConflicts: Int = 0, val signatureUploads:Int = 0, val signatureDownloads:Int = 0)
 
 /**
  * Abgleich mit dem Backend (Cloudflare Worker). Daten werden pro Eintrag zusammengefuehrt:
@@ -27,7 +27,6 @@ class SyncManager(private val context: Context, private val store: Store) {
     private class Resp(val code: Int, val body: ByteArray)
 
     private companion object {
-        const val PUSH_OVERLAP_MS = 60_000L
         const val CURSOR_OVERLAP = 10_000_000L // 10 s in Server-Einheiten (ms * 1000)
         val ARCHIVE_NAME = Regex("^\\d{4}-\\d{2}_[a-z_]{3,40}\\.pdf$")
     }
@@ -51,13 +50,36 @@ class SyncManager(private val context: Context, private val store: Store) {
             val forms = p.optJSONArray("visibleForms")
             if (forms != null) store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
         }
+        store.restartSyncState()
+        store.activationPending = activation.optBoolean("pendingApproval",false)
+        store.activationDeviceId = activation.optString("deviceId")
         store.syncUrl = base
         store.syncToken = token
         store.syncCursor = 0L
         if (store.permissionTestMode) store.beginTestMode()
-        store.lastPush = 0L
-        store.sigUploaded = emptySet()
-        store.archiveUploaded = emptySet()
+    }
+
+    suspend fun checkActivation(): Boolean = withContext(Dispatchers.IO) {
+        val token=store.syncToken
+        val base=store.syncUrl
+        if(!store.syncConfigured)return@withContext false
+        val res=request("GET","$base/api/activation",token,null,null)
+        if(store.syncToken!=token||store.syncUrl!=base)return@withContext false
+        if(res.code==401){store.resetSync();store.syncUrl=base;throw SyncException("Freigabe entzogen · 授权未通过或已撤销")}
+        if(res.code!=200)throw SyncException(errorText(res))
+        val data=JSONObject(String(res.body))
+        if(data.optBoolean("pendingApproval",true))return@withContext false
+        val p=data.getJSONObject("permissions")
+        store.permissionCanView=p.optBoolean("canView")
+        store.permissionCanFill=p.optBoolean("canFill")
+        store.permissionCanEdit=p.optBoolean("canEdit")
+        store.permissionCanManageForms=p.optBoolean("canManageForms")
+        store.permissionTestMode=p.optBoolean("testMode")
+        val forms=p.getJSONArray("visibleForms")
+        store.permissionVisibleForms=(0 until forms.length()).map{forms.getString(it)}.toSet()
+        if(store.permissionTestMode)store.beginTestMode()
+        store.activationPending=false
+        true
     }
 
     fun normalizeUrl(input: String): String {
@@ -71,7 +93,7 @@ class SyncManager(private val context: Context, private val store: Store) {
     // ---------- Abgleich ----------
 
     suspend fun syncNow(): SyncResult = withContext(Dispatchers.IO) {
-        if (!store.syncConfigured) throw SyncException("Nicht aktiviert. · 尚未激活。")
+        if (!store.syncConfigured || store.activationPending) throw SyncException("Nicht aktiviert. · 尚未激活。")
         val base = store.syncUrl
         val token = store.syncToken
         val started = System.currentTimeMillis()
@@ -94,9 +116,9 @@ class SyncManager(private val context: Context, private val store: Store) {
             return@withContext SyncResult(0, 0, 0)
         }
 
-        val pushSince = if (store.lastPush == 0L) 0L else store.lastPush - PUSH_OVERLAP_MS
-        val pushEntries = if (store.permissionTestMode) emptyList() else store.entriesToPush(pushSince)
-        val pushItems = if (store.permissionTestMode) emptyList() else store.itemsToPush(pushSince)
+        if (!store.permissionTestMode) store.migratePending()
+        val pushEntries = if (store.permissionTestMode) emptyList() else store.entriesToPush()
+        val pushItems = if (store.permissionTestMode) emptyList() else store.itemsToPush()
 
         var since = store.syncCursor
         val entryChunks = pushEntries.chunked(200)
@@ -107,7 +129,11 @@ class SyncManager(private val context: Context, private val store: Store) {
         var pulledEntries = 0
         var pulledItems = 0
         var deletedArchive: List<String> = emptyList()
-        val pulledWithSig = ArrayList<String>()
+        val pulledWithSig = linkedMapOf<String, SignatureRef>()
+        for (saved in store.signatureDownloads) {
+            val parts=saved.split('|')
+            if(parts.size==3) pulledWithSig[parts[0]]=SignatureRef(parts[1].toLongOrNull() ?: continue,parts[2])
+        }
 
         do {
             val body = JSONObject().put("since", since)
@@ -131,13 +157,13 @@ class SyncManager(private val context: Context, private val store: Store) {
                 if (store.permissionTestMode && !nextTestMode) {
                     // Keep only test-period changes local forever; unchanged central records remain editable after test mode.
                     store.finishTestMode()
-                    store.archiveUploaded = Archive.listAuto(context).map { it.name }.toSet()
+                    store.archiveUploaded = Archive.listAuto(context).map { archiveKey(it) }.toSet()
                 } else if (!store.permissionTestMode && nextTestMode) {
                     store.beginTestMode()
                 }
                 if (o.optBoolean("testDataQuarantined", false)) {
                     if (store.permissionTestMode) store.finishTestMode() else store.freezePendingLocalData()
-                    store.archiveUploaded = Archive.listAuto(context).map { it.name }.toSet()
+                    store.archiveUploaded = Archive.listAuto(context).map { archiveKey(it) }.toSet()
                     store.permissionTestMode = false
                     store.pendingTestQuarantineAck = true
                     // Abort this entire multi-batch run. No remaining precomputed chunk may be sent.
@@ -149,6 +175,17 @@ class SyncManager(private val context: Context, private val store: Store) {
                 if (forms != null) store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
             }
 
+            if (!store.permissionTestMode) {
+                val re = o.optJSONArray("rejectedEntries")
+                val ri = o.optJSONArray("rejectedItems")
+                if (re == null || ri == null) throw SyncException("Backend-Update erforderlich · 服务端未支持逐项同步回执，已保留本地待同步数据")
+                store.acknowledge(body.getJSONArray("entries"),re,false,o.getJSONArray("entries"))
+                store.acknowledge(body.getJSONArray("items"),ri,true,o.getJSONArray("items"))
+                val deniedEntries = (0 until re.length()).map { re.getJSONObject(it).getString("id") }.toSet()
+                val deniedItems = (0 until ri.length()).map { ri.getJSONObject(it).let { r -> r.getString("list")+":"+r.getString("id") } }.toSet()
+                store.rejectedEntries = (store.rejectedEntries - entryChunks.getOrElse(round){emptyList()}.map{it.id}.toSet()) + deniedEntries
+                store.rejectedItems = (store.rejectedItems - itemChunks.getOrElse(round){emptyList()}.map{(key,item)->"$key:${item.id}"}.toSet()) + deniedItems
+            }
             val remoteEntries = parseEntries(o.getJSONArray("entries"), pulledWithSig)
             val remoteItems = parseItems(o.getJSONArray("items"))
             if (store.permissionTestMode) {
@@ -158,6 +195,8 @@ class SyncManager(private val context: Context, private val store: Store) {
             }
             store.applyRemoteEntries(remoteEntries)
             store.applyRemoteItems(remoteItems)
+            store.rejectedEntries = store.rejectedEntries.intersect(store.entriesToPush().map { it.id }.toSet())
+            store.rejectedItems = store.rejectedItems.intersect(store.itemsToPush().map { (k,it) -> "$k:${it.id}" }.toSet())
             pulledEntries += remoteEntries.size
             pulledItems += remoteItems.size
 
@@ -169,63 +208,108 @@ class SyncManager(private val context: Context, private val store: Store) {
             round++
         } while ((more || round < pushRounds) && round < 200)
 
+        var uploadFailures=0
+        var downloadFailures=0
+        var archiveConflicts=0
         if (!store.permissionTestMode) {
-            uploadSignatures(base, token)
-            downloadSignatures(base, token, pulledWithSig)
-            syncArchive(base, token, deletedArchive)
+            uploadFailures=uploadSignatures(base, token, pulledWithSig)
+            downloadFailures=downloadSignatures(base, token, pulledWithSig)
+            archiveConflicts=syncArchive(base, token, deletedArchive)
         }
 
         store.syncCursor = (since - CURSOR_OVERLAP).coerceAtLeast(0L)
+        if (round < pushRounds || more) throw SyncException("Synchronisierung unvollständig · 同步未完成，已保留待同步数据")
         store.lastPush = started
         store.lastSyncAt = System.currentTimeMillis()
-        SyncResult(pushEntries.size, pulledEntries, pulledItems)
+        SyncResult(pushEntries.count { it.id !in store.rejectedEntries }, pulledEntries, pulledItems, store.rejectedEntries.size+store.rejectedItems.size+store.conflicts().size, archiveConflicts, uploadFailures, downloadFailures)
     }
 
-    private fun uploadSignatures(base: String, token: String) {
-        var done = store.sigUploaded
-        var n = 0
+    private data class SignatureRef(val version: Long, val hash: String)
+    private fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun canSyncSignature(e: Entry) = !store.isLocalOnlyEntry(e.id) &&
+        e.id !in store.rejectedEntries && !store.pendingEntry(e.id) &&
+        store.permissionCanView && e.formId in store.permissionVisibleForms
+
+    private fun uploadSignatures(base: String, token: String, remote: Map<String, SignatureRef>): Int {
+        var failures=0
         for (e in store.entries.value) {
-            if (n >= 60) break
-            if (e.id in done || store.isLocalOnlyEntry(e.id)) continue
-            val bytes = store.signatureBytes(e.id) ?: continue
-            val res = request("PUT", "$base/api/sig/${e.id}", token, bytes, "image/png")
-            if (res.code == 200) {
-                done = done + e.id
-                n++
-            }
+            try {
+                val bytes=synchronized(store) {
+                    if(e.id in store.sigUploaded || !canSyncSignature(e) ||
+                        store.entries.value.find{it.id==e.id}!=e) null else store.signatureBytes(e.id)
+                } ?: continue
+                val hash=digest(bytes)
+                // Older clients could lose the acknowledgement on reactivation.
+                val alreadyPresent=remote[e.id]==SignatureRef(e.updatedAt,hash)
+                if(!alreadyPresent) {
+                    val res=request("PUT","$base/api/sig/${e.id}",token,bytes,"image/png",e.updatedAt,hash)
+                    if(res.code!=200) { failures++; continue }
+                }
+                synchronized(store) {
+                    if(store.entries.value.find{it.id==e.id}==e) store.sigUploaded=store.sigUploaded+e.id
+                }
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+              catch (_: java.io.IOException) { failures++ }
         }
-        store.sigUploaded = done
+        return failures
     }
 
-    private fun downloadSignatures(base: String, token: String, ids: List<String>) {
-        var done = store.sigUploaded
-        for (id in ids.take(100)) {
-            if (store.signatureFile(id) != null) continue
-            val res = request("GET", "$base/api/sig/$id", token, null, null)
-            if (res.code == 200 && res.body.isNotEmpty()) {
-                store.saveSignatureBytes(id, res.body)
-                done = done + id
-            }
+    private fun downloadSignatures(base: String, token: String, remote: Map<String, SignatureRef>): Int {
+        val retry=mutableSetOf<String>()
+        val entries=store.entries.value.associateBy { it.id }
+        for ((id,ref) in remote) {
+            val entry=entries[id] ?: continue
+            if (entry.updatedAt!=ref.version || !canSyncSignature(entry)) continue
+            val key="$id|${ref.version}|${ref.hash}"
+            try {
+                val local=store.signatureBytes(id)
+                if(local!=null && (id !in store.sigUploaded || ref.hash.isBlank() || digest(local)==ref.hash)) continue
+                val res=request("GET","$base/api/sig/$id",token,null,null)
+                if(res.code!=200 || res.body.isEmpty() || (ref.hash.isNotBlank() && digest(res.body)!=ref.hash)){
+                    retry.add(key)
+                    continue
+                }
+                synchronized(store) {
+                    if(store.entries.value.find{it.id==id}==entry && canSyncSignature(entry) &&
+                        (store.signatureFile(id)==null || id in store.sigUploaded)) {
+                        store.saveSignatureBytes(id,res.body)
+                    }
+                }
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+              catch (_: java.io.IOException) { retry.add(key) }
+              catch (_: IllegalStateException) { retry.add(key) }
         }
-        store.sigUploaded = done
+        store.signatureDownloads=retry
+        return retry.size
     }
 
-    private fun syncArchive(base: String, token: String, deletedOnServer: List<String>) {
-        val dir = Archive.autoDir(context)
-        for (name in deletedOnServer) {
-            if (ARCHIVE_NAME.matches(name)) File(dir, name).delete()
-        }
-        var uploaded = store.archiveUploaded
-        for (f in Archive.listAuto(context)) {
-            if (f.name in uploaded || !ARCHIVE_NAME.matches(f.name)) continue
-            val res = request("POST", "$base/api/archive/${URLEncoder.encode(f.name, "UTF-8")}", token, f.readBytes(), "application/pdf")
-            when (res.code) {
-                200 -> uploaded = uploaded + f.name
-                410 -> f.delete() // im Backend geloescht
-                else -> {}
+    private fun archiveKey(f:File):String {
+        val md=java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input -> val buffer=ByteArray(65536); while(true){val n=input.read(buffer);if(n<0)break;md.update(buffer,0,n)} }
+        return f.name+"\n"+md.digest().joinToString(""){ "%02x".format(it) }
+    }
+    private fun syncArchive(base: String, token: String, deletedOnServer: List<String>):Int {
+        var conflicts=0
+        var uploaded=store.archiveUploaded
+        for(f in Archive.listAuto(context)) {
+            if(!ARCHIVE_NAME.matches(f.name))continue
+            val key=archiveKey(f)
+            if(f.name in deletedOnServer){
+                // Only delete a previously confirmed identical local PDF.
+                if(key in uploaded) f.delete() else conflicts++
+                continue
+            }
+            if(key in uploaded) continue
+            val res=request("POST","$base/api/archive/${URLEncoder.encode(f.name,"UTF-8")}",token,f.readBytes(),"application/pdf")
+            when(res.code){
+                200 -> { uploaded=uploaded+key;store.archiveUploaded=uploaded }
+                409,410 -> conflicts++ // never overwrite or discard a different local PDF
+                else -> conflicts++
             }
         }
-        store.archiveUploaded = uploaded
+        return conflicts
     }
 
     // ---------- JSON ----------
@@ -258,7 +342,7 @@ class SyncManager(private val context: Context, private val store: Store) {
         return arr
     }
 
-    private fun parseEntries(arr: JSONArray, withSig: MutableList<String>): List<Entry> {
+    private fun parseEntries(arr: JSONArray, withSig: MutableMap<String, SignatureRef>): List<Entry> {
         val out = ArrayList<Entry>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -267,7 +351,10 @@ class SyncManager(private val context: Context, private val store: Store) {
             for (k in vObj.keys()) v[k] = vObj.getString(k)
             val deleted = o.optBoolean("deleted", false)
             val id = o.getString("id")
-            if (o.optBoolean("hasSig", false) && !deleted) withSig.add(id)
+            if (o.optBoolean("hasSig", false) && !deleted) {
+                val hash=if(o.isNull("sigHash")) "" else o.getString("sigHash")
+                withSig[id]=SignatureRef(o.getLong("updatedAt"),hash)
+            } else withSig.remove(id)
             out.add(
                 Entry(id, o.getString("form"), o.getLong("t"), v, o.optString("name"), o.getLong("updatedAt"), deleted),
             )
@@ -296,12 +383,19 @@ class SyncManager(private val context: Context, private val store: Store) {
 
     // ---------- HTTP ----------
 
-    private fun request(method: String, url: String, token: String?, body: ByteArray?, contentType: String?): Resp {
-        val conn = URL(url).openConnection() as HttpURLConnection
+    private fun request(method: String, url: String, token: String?, body: ByteArray?, contentType: String?, version:Long?=null, digest:String?=null): Resp {
+        val endpoint=URL(url)
+        if(endpoint.protocol!="https")throw SyncException("HTTPS erforderlich · 必须使用 HTTPS")
+        val conn = endpoint.openConnection() as HttpURLConnection
         try {
+            conn.instanceFollowRedirects=false
             conn.requestMethod = method
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
+            if(version!=null && digest!=null){
+                conn.setRequestProperty("X-Entry-Version",version.toString())
+                conn.setRequestProperty("X-Signature-SHA256",digest)
+            }
             conn.setRequestProperty("Accept", "application/json")
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {

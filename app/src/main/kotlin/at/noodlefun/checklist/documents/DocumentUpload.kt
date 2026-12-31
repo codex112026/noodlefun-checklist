@@ -118,7 +118,8 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
             }
             cache.clear(owner);cache.setStatus(owner,"Testdaten isoliert · 测试期间队列已隔离")
         }
-        var config=cache.get(owner)
+        var config:UploadConfig?=null
+        if(store.activationPending)return@withContext Result.success()
         if(store.permissionTestMode||store.pendingTestQuarantineAck){isolate();return@withContext Result.success()}
         if(!store.permissionCanView||!store.permissionCanFill||"wareneingang" !in store.permissionVisibleForms){
             cache.clear(owner);return@withContext Result.success()
@@ -132,13 +133,14 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
                     if(config==null)return@withContext Result.retry()
                     runCatching{cache.save(owner,data)}
                     cache.setStatus(owner,"HomeDrop bereit · 已授权",data.optString("deviceId"))
-                }else{cache.clear(owner);cache.setStatus(owner,"HomeDrop nicht konfiguriert · 未配置",data?.optString("deviceId").orEmpty());return@withContext Result.retry()}
+                }else{cache.clear(owner);cache.setStatus(owner,"HomeDrop nicht konfiguriert · 未配置",data?.optString("deviceId").orEmpty());return@withContext Result.success()}
             }
             401,403->{
                 if(resp.json?.optString("reason")=="test_isolation"){isolate();return@withContext Result.success()}
-                cache.clear(owner);cache.setStatus(owner,"HomeDrop-Freigabe erforderlich · 等待授权",resp.json?.optString("deviceId").orEmpty());return@withContext Result.retry()
+                cache.clear(owner);cache.setStatus(owner,if(resp.json?.optString("reason")=="rotation_required")"Token muss rotiert werden · 等待管理员轮换凭证" else "HomeDrop-Freigabe erforderlich · 等待授权",resp.json?.optString("deviceId").orEmpty());return@withContext Result.success()
             }
-            404->{cache.clear(owner);cache.setStatus(owner,"Backend ohne HomeDrop · 后台未升级");return@withContext Result.retry()}
+            404->{cache.clear(owner);cache.setStatus(owner,"Backend ohne HomeDrop · 后台未升级");return@withContext Result.success()}
+            else->{cache.setStatus(owner,"Backend nicht erreichbar · 后台暂时不可用，单据已保留");return@withContext Result.retry()}
         }
         val cfg=config?:return@withContext Result.retry()
         val logDir=File(applicationContext.filesDir,"documents-v1/logs").apply{mkdirs()}
@@ -148,7 +150,8 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
                 .put("time",if(result=="uploaded")job.getLong("uploadedAt") else System.currentTimeMillis()).put("result",result).put("reason",reason))
         }
         var retry=false
-        for((meta,j) in q.entries().filter{it.second.optString("owner")==owner}){
+        val target=inputData.getString("documentId").orEmpty()
+        for((meta,j) in q.entries().filter{it.second.optString("owner")==owner && matchesDocument(target,it.second.optString("id"))}){
             if(isStopped||ownerFor(store)!=owner||store.permissionTestMode||store.pendingTestQuarantineAck)return@withContext Result.retry()
             if(j.optString("status")=="uploaded"){
                 // Only after verified upload and local copy; a missing/replaced
@@ -163,7 +166,7 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
                 continue
             }
             if(j.optString("destination").isBlank()){j.put("destination",cfg.destination);meta.writeJson(j)}
-            if(j.optString("destination")!=cfg.destination){cache.setStatus(owner,"HomeDrop-Ziel geändert · 队列目标变更，已保留");retry=true;continue}
+            if(j.optString("destination")!=cfg.destination){j.put("status","quarantine").put("lastError","destination_changed");meta.writeJson(j);cache.setStatus(owner,"HomeDrop-Ziel geändert · 队列目标变更，已保留待确认");continue}
             val file=q.spool(j.getString("id"))
             if(!file.isFile||runCatching{shaFile(file)}.getOrNull()!=j.getString("sha256")){
                 if(j.optString("lastError")!="local_file"){event(j,"failed","local_file");j.put("lastError","local_file");meta.writeJson(j)}
@@ -211,16 +214,32 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
     }
     companion object {
         private val runMutex=Mutex()
-        fun schedule(context:Context){
+        suspend fun recover(context:Context,id:String,expectedDestination:String?=null):Boolean=runMutex.withLock {
+            withContext(Dispatchers.IO){
+                val store=Store(context);val owner=ownerFor(store)
+                if(owner.isBlank()||store.activationPending||store.permissionTestMode||store.pendingTestQuarantineAck)return@withContext false
+                val response=runCatching{http("GET","${httpsOrigin(store.syncUrl)}/api/homedrop/config",store.syncToken)}.getOrNull()
+                val cfg=response?.json?.takeIf{response?.code==200&&it.optBoolean("configured")}?.let{runCatching{UploadConfig.from(it)}.getOrNull()}?:return@withContext false
+                if(ownerFor(store)!=owner||store.activationPending||store.permissionTestMode||store.pendingTestQuarantineAck)return@withContext false
+                if(expectedDestination!=null && expectedDestination!=cfg.destination)return@withContext false
+                DocumentQueue(context).requeue(id,owner,cfg.destination,expectedDestination!=null)
+            }
+        }
+        fun schedule(context:Context,urgent:Boolean=false,documentId:String?=null){
             val work=OneTimeWorkRequestBuilder<DocumentUploadWorker>()
+                .setInputData(androidx.work.workDataOf("documentId" to documentId.orEmpty()))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,15,TimeUnit.MINUTES).build()
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,1,TimeUnit.MINUTES).addTag("nf-documents").build()
             val manager=WorkManager.getInstance(context)
-            manager.enqueueUniqueWork("nf-documents-upload",ExistingWorkPolicy.KEEP,work)
-            val periodic=PeriodicWorkRequestBuilder<DocumentUploadWorker>(6,TimeUnit.HOURS)
+            if(documentId!=null) manager.enqueueUniqueWork(documentWorkName(documentId),ExistingWorkPolicy.KEEP,work)
+            else if(urgent)manager.enqueueUniqueWork("nf-documents-urgent",ExistingWorkPolicy.KEEP,work) else manager.enqueueUniqueWork("nf-documents-upload",ExistingWorkPolicy.KEEP,work)
+            val periodic=PeriodicWorkRequestBuilder<DocumentUploadWorker>(30,TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setInitialDelay(6,TimeUnit.HOURS).build()
-            manager.enqueueUniquePeriodicWork("nf-documents-maintenance",ExistingPeriodicWorkPolicy.KEEP,periodic)
+                .setInitialDelay(30,TimeUnit.MINUTES).addTag("nf-documents").build()
+            manager.enqueueUniquePeriodicWork("nf-documents-maintenance",ExistingPeriodicWorkPolicy.UPDATE,periodic)
         }
     }
 }
+
+internal fun documentWorkName(id:String)="nf-document-$id"
+internal fun matchesDocument(target:String,id:String)=target.isEmpty() || target==id

@@ -5,6 +5,33 @@ import org.junit.Test
 import java.time.LocalDate
 
 class DocumentRulesTest {
+    @Test fun testDraftNamespaceNeverUploads(){
+        val real="a".repeat(64)
+        assertEquals(real,scanOwner(real,false))
+        assertNotEquals(real,scanOwner(real,true))
+        assertTrue(mayUploadScan(real,true))
+        assertFalse(mayUploadScan(scanOwner(real,true),true))
+        assertFalse(mayUploadScan(scanOwner("",true),true))
+        assertFalse(mayUploadScan(real,false))
+        assertFalse(mayUploadScan("",true))
+    }
+    @Test fun explicitRecoveryRetainsDestinationAndIsolation(){
+        val dest="https://drop.example.com|checklist"
+        assertTrue(mayRecoverDocument(true,"quarantine","A","A",dest,dest))
+        assertTrue(mayRecoverDocument(true,"pending","A","B",dest,dest))
+        assertTrue(mayRecoverDocument(true,"quarantine","A","A","",dest))
+        assertFalse(mayRecoverDocument(true,"pending","A","B","",dest))
+        assertFalse(mayRecoverDocument(true,"quarantine","A","B",dest,"https://other.example.com|checklist"))
+        assertFalse(mayRecoverDocument(true,"quarantine","test-A","B",dest,dest))
+        assertFalse(mayRecoverDocument(true,"uploaded","A","B",dest,dest))
+        assertFalse(mayRecoverDocument(false,"quarantine","A","B",dest,dest))
+    }
+    @Test fun tokenPrefixAcceptedWithoutRewriting(){
+        val raw="a".repeat(64)
+        assertTrue(validHomeDropToken(raw));assertTrue(validHomeDropToken("hd_"+raw))
+        assertFalse(validHomeDropToken("hd_"+raw.drop(1)));assertFalse(validHomeDropToken(" "+raw));assertFalse(validHomeDropToken("hd_"+"z".repeat(64)))
+    }
+
     @Test fun namingAndSafeLength(){
         val d=LocalDate.of(2026,12,30)
         assertEquals("26-12-30_METRO_LS-123456.pdf",Naming().filename(d,DocumentInfo("METRO","LS","123456")))
@@ -17,6 +44,9 @@ class DocumentRulesTest {
         val h=listOf("METRO","Wedl")
         assertEquals(DocumentInfo("METRO","LS","123456"),recognizeDocument("METRO\nKunden-Nr. 9876\nLieferschein-Nr. 123456",h))
         assertEquals(DocumentInfo("Wedl","RN","ABC-42"),recognizeDocument("Wedl\nRechnungsnummer: ABC-42",h))
+        assertEquals(DocumentInfo("METRO","RN","RN-123"),recognizeDocument("METRO\nRechnung Nr. RN-123",h))
+        assertEquals(DocumentInfo("METRO","RN","1234"),recognizeDocument("METRO\nRechnung-Nr: 1234",h))
+        assertEquals(DocumentInfo("METRO","LS","1245"),recognizeDocument("METRO\nLieferschein: 1245",h))
         assertEquals("",recognizeDocument("METRO\nLieferschein\nBestellnummer 101",h).number)
         assertEquals("",recognizeDocument("METRO\nRechnung\nLieferschein",h).type)
         assertEquals("",recognizeDocument("unbekannt",h).supplier)

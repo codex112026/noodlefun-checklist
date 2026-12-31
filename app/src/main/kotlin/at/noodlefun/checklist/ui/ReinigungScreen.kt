@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -143,7 +142,7 @@ fun ReinigungScreen(vm: AppViewModel) {
                 }
             }
             if (inTab.isNotEmpty()) {
-                OutlinedButton(
+                NfOutlinedButton(
                     onClick = { for (t in inTab) d["c.${t.id}"] = if (allChecked) "" else "1" },
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp),
@@ -157,7 +156,7 @@ fun ReinigungScreen(vm: AppViewModel) {
         TaskCard(inTab, d, entries, openId) { openId = it }
 
         if (vm.store.permissionCanManageForms) {
-            OutlinedButton(
+            NfOutlinedButton(
                 onClick = { vm.go(Route.ListEdit(ListKeys.CLEANING, tabKey)) },
                 modifier = Modifier.fillMaxWidth(),
                 border = BorderStroke(1.5.dp, NeutralBorder),
@@ -288,6 +287,7 @@ private fun TaskDetails(t: ManagedItem) {
         Triple(Li.SprayCan, "Mittel · 使用清洁剂:", t.attr("agent")),
         Triple(Li.Clock, "Einwirkzeit · 作用时间:", t.attr("contact")),
     ).filter { it.third.isNotBlank() }
+    if (rows.isEmpty()) return
     Column(
         Modifier
             .fillMaxWidth()
@@ -297,9 +297,6 @@ private fun TaskDetails(t: ManagedItem) {
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (rows.isEmpty()) {
-            Text("Keine Angaben hinterlegt. · 未填写说明。", style = MaterialTheme.typography.bodySmall)
-        }
         for ((i, r) in rows.withIndex()) {
             if (i > 0) Hairline()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {

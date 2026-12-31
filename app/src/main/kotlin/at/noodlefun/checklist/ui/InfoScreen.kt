@@ -1,6 +1,5 @@
 package at.noodlefun.checklist.ui
 
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,22 +21,20 @@ fun InfoScreen(vm: AppViewModel, state: UpdateUiState, onCheck: () -> Unit) {
         Text("Alser Straße 19/5, 1080 Wien")
         if (vm.testMode) {
             Text("测试阶段 · TESTMODUS", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleLarge)
-            Text("此邮箱下的设备处于隔离测试状态。新增、修改和删除仅保存在本机，不会读取或写入中央共享数据库。退出测试阶段后，测试期间产生的数据仍保留在本机，但不会自动上传。", style = MaterialTheme.typography.bodyMedium)
+            Text("Testdaten bleiben lokal, ohne Zugriff auf die zentrale Datenbank. Kein automatischer Upload nach Testende.\n测试数据仅保存在本机，不读写中央数据库，退出测试后也不会自动上传。", style = MaterialTheme.typography.bodyMedium)
         }
         HorizontalDivider()
         Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         Text(statusText(state))
         val canPress = state.phase !in setOf(Phase.Checking, Phase.Downloading, Phase.NotConfigured)
-        Button(onClick = onCheck, enabled = canPress) { Text("Nach Updates suchen · 检查更新") }
+        NfButton(onClick = onCheck, enabled = canPress) { Text("Nach Updates suchen · 检查更新") }
         HorizontalDivider()
         Text("Gespeicherte Einträge: ${entries.size} · 已保存记录：${entries.size}")
-        Text(
-            if (vm.testMode)
-                "测试阶段的数据仅保存在本机，不会同步到中央数据库。"
-            else
-                "数据保存在本机；若已连接后台，正式记录会按照邮箱权限同步到全店中央数据库。",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        if (!vm.testMode) {
+            Text("Lokal gespeichert, Synchronisierung nach Berechtigung. · 本地保存，按权限同步。",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 
 }

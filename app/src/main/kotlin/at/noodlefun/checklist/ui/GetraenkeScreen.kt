@@ -81,17 +81,16 @@ fun GetraenkeScreen(vm: AppViewModel) {
                 for (drink in drinks) d["d.${drink.id}"] = stockEstimate[drink.id]?.toString().orEmpty()
             }
         }, neutral = true)
-        Text(
-            when (mode) {
-                "tag" -> "Nur Mitarbeiterverbrauch (Eigenverbrauch) und Gratisgetränke – keine Verkäufe. Täglich nur die Flaschenanzahl eintragen.\n员工自用和赠送的饮料（不含销售），每天只填瓶数。"
-                "eingang" -> "Gelieferte Flaschen eintragen.\n填写本次到货的瓶数。"
-                else -> "Berechneter Richtwert: letzter Bestand + Wareneingang − Mitarbeiter/Gratisverbrauch. Bitte zählen und den Wert bei Bedarf manuell korrigieren; Kassenverkäufe sind nicht automatisch enthalten.\n自动参考值：上次库存 + 进货 − 员工/赠饮消耗。请实际盘点并可手动修改；收银销售数量不会自动计入。"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        if (mode != "eingang") {
+            Text(
+                if (mode == "tag") "Eigenverbrauch und Gratisgetränke, keine Verkäufe.\n仅自饮及赠饮，不含销售。"
+                else "Richtwert ohne Kassenverkäufe. Bitte nachzählen und korrigieren.\n参考库存不含销售扣减，请实际盘点并修正。",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         if (vm.store.permissionCanManageForms) {
             PillButton(
-                text = "Getränkeliste bearbeiten (hinzufügen/löschen) · 编辑饮料列表（增删）",
+                text = "Getränkeliste bearbeiten · 编辑饮料列表",
                 onClick = { vm.go(Route.ListEdit(ListKeys.DRINKS)) },
                 icon = Li.Pencil,
                 chevron = true,

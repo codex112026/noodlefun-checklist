@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,8 +56,8 @@ fun ExportScreen(vm: AppViewModel, moduleId: String? = null) {
         if (module == null || formDefs.size > 1) {
             Text("Tabellen auswählen · 选择表格", fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { selected = formDefs.map { it.id }.toSet(); vm.clearPdf() }) { Text("Alle · 全选") }
-                OutlinedButton(onClick = { selected = emptySet(); vm.clearPdf() }) { Text("Keine · 全不选") }
+                NfOutlinedButton(onClick = { selected = formDefs.map { it.id }.toSet(); vm.clearPdf() }) { Text("Alle · 全选") }
+                NfOutlinedButton(onClick = { selected = emptySet(); vm.clearPdf() }) { Text("Keine · 全不选") }
             }
             for (f in formDefs) {
                 CheckRow(
@@ -96,18 +94,18 @@ fun ExportScreen(vm: AppViewModel, moduleId: String? = null) {
         )
         if (period == Period.CUSTOM) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                NfOutlinedButton(
                     onClick = { pickDate(context, from) { from = it } },
                     modifier = Modifier.weight(1f),
                 ) { Text("Von · 从\n${fmtDate(from)}") }
-                OutlinedButton(
+                NfOutlinedButton(
                     onClick = { pickDate(context, to) { to = it } },
                     modifier = Modifier.weight(1f),
                 ) { Text("Bis · 到\n${fmtDate(to)}") }
             }
         }
 
-        Button(
+        NfButton(
             onClick = {
                 if (period == Period.CUSTOM && from.isAfter(to)) {
                     Toast.makeText(context, "„Von“ liegt nach „Bis“. · 开始日期晚于结束日期。", Toast.LENGTH_LONG).show()
@@ -122,7 +120,6 @@ fun ExportScreen(vm: AppViewModel, moduleId: String? = null) {
         ) { Text(if (vm.pdfBusy) "Wird erstellt … · 生成中…" else "PDF erstellen · 生成PDF") }
 
         if (selected.isEmpty()) Text("Bitte mindestens eine Tabelle wählen. · 请至少选择一张表。", style = MaterialTheme.typography.bodySmall)
-        if (vm.pdfBusy) Text("Wird erstellt … · 正在生成…", fontWeight = FontWeight.SemiBold)
         vm.pdfError?.let {
             Text("Fehler beim Erstellen · 生成失败:\n$it", color = MaterialTheme.colorScheme.error)
         }
@@ -132,18 +129,18 @@ fun ExportScreen(vm: AppViewModel, moduleId: String? = null) {
                 SectionCard {
                     Text(file.name, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { sharePdf(context, file) }) { Text("Teilen · 分享") }
-                        OutlinedButton(onClick = { openPdf(context, file) }) { Text("Öffnen · 打开") }
+                        NfButton(onClick = { sharePdf(context, file) }) { Text("Teilen · 分享") }
+                        NfOutlinedButton(onClick = { openPdf(context, file) }) { Text("Öffnen · 打开") }
                     }
                 }
             }
             if (files.size > 1) {
-                OutlinedButton(onClick = { sharePdfs(context, files) }, modifier = Modifier.fillMaxWidth()) {
+                NfOutlinedButton(onClick = { sharePdfs(context, files) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Alle teilen · 全部分享")
                 }
             }
         }
-        OutlinedButton(onClick = { vm.go(Route.Archive(moduleId)) }, modifier = Modifier.fillMaxWidth()) {
+        NfOutlinedButton(onClick = { vm.go(Route.Archive(moduleId)) }, modifier = Modifier.fillMaxWidth()) {
             Text("Alle PDFs ansehen / löschen · 查看/删除全部PDF")
         }
     }

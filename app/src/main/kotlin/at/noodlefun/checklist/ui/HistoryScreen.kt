@@ -19,9 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,11 +51,11 @@ fun HistoryScreen(vm: AppViewModel, formId: String) {
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = vm::back) { Text("‹ Zurück · 返回") }
+                NfTextButton(onClick = vm::back) { Text("‹ Zurück · 返回") }
                 Text("Verlauf · 记录", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("${def.de} · ${def.zh}", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "${mine.size} Einträge. Einträge können bearbeitet oder gelöscht werden; Änderungen werden vermerkt. · 记录可以修改或删除；修改会被标注。",
+                    "${mine.size} Einträge · ${mine.size} 条记录\nÄnderungen werden vermerkt. · 修改会被记录。",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -97,7 +95,7 @@ private fun HistoryCard(vm: AppViewModel, e: Entry, lists: Map<String, List<at.n
             }
             if (open) {
                 for (line in Logic.describe(e, lists)) Text(line, style = MaterialTheme.typography.bodySmall)
-                val sig = remember(e.id) {
+                val sig = remember(e.id, e.updatedAt, vm.archiveTick) {
                     vm.store.signatureFile(e.id)?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }
                 }
                 if (sig != null) {
@@ -109,8 +107,8 @@ private fun HistoryCard(vm: AppViewModel, e: Entry, lists: Map<String, List<at.n
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.beginEdit(e) }) { Text("Bearbeiten · 修改") }
-                    TextButton(onClick = { confirmDelete = true }) {
+                    NfOutlinedButton(onClick = { vm.beginEdit(e) }) { Text("Bearbeiten · 修改") }
+                    NfTextButton(onClick = { confirmDelete = true }) {
                         Text("Löschen · 删除", color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -129,12 +127,12 @@ private fun HistoryCard(vm: AppViewModel, e: Entry, lists: Map<String, List<at.n
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                NfTextButton(onClick = {
                     vm.deleteEntry(e.id)
                     confirmDelete = false
                 }) { Text("Löschen · 删除", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen · 取消") } },
+            dismissButton = { NfTextButton(onClick = { confirmDelete = false }) { Text("Abbrechen · 取消") } },
         )
     }
 }

@@ -37,19 +37,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -132,7 +129,7 @@ fun FormScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (showBack) {
-            TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
+            NfTextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
                 Text("‹ Zurück · 返回", fontWeight = FontWeight.Medium)
             }
         }
@@ -573,14 +570,14 @@ fun ChoiceButtons(
                     code in bad -> MaterialTheme.colorScheme.error
                     else -> GreenOk
                 }
-                Button(
+                NfButton(
                     onClick = { onSelect(code) },
                     modifier = m,
                     colors = ButtonDefaults.buttonColors(containerColor = color),
                     contentPadding = pad,
                 ) { ChoiceLabel(label, icon, twoLine, Color.White) }
             } else {
-                OutlinedButton(
+                NfOutlinedButton(
                     onClick = { onSelect(code) },
                     modifier = m,
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
@@ -640,11 +637,11 @@ fun PillButton(
         }
     }
     if (filled) {
-        Button(onClick = onClick, modifier = modifier.heightIn(min = 54.dp), contentPadding = pad, content = content)
+        NfButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), contentPadding = pad, content = content)
     } else {
-        OutlinedButton(
+        NfOutlinedButton(
             onClick = onClick,
-            modifier = modifier.heightIn(min = 54.dp),
+            modifier = modifier.heightIn(min = 48.dp),
             border = BorderStroke(1.5.dp, if (neutralBorder) NeutralBorder else MaterialTheme.colorScheme.primary),
             contentPadding = pad,
             content = content,
@@ -661,7 +658,7 @@ fun HistoryChips(values: List<String>, suffix: String = "", onPick: (String) -> 
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (v in values) {
-            OutlinedButton(
+            NfOutlinedButton(
                 onClick = { onPick(v) },
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
@@ -787,13 +784,13 @@ fun SignatureDialog(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
+                    NfTextButton(onClick = {
                         strokes.clear()
                         current = emptyList()
                     }) { Text("Löschen · 清除") }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text("Abbrechen · 取消") }
-                    Button(
+                    NfTextButton(onClick = onDismiss) { Text("Abbrechen · 取消") }
+                    NfButton(
                         enabled = name.isNotBlank() && strokes.isNotEmpty(),
                         onClick = { onConfirm(name.trim(), renderSignature(strokes.toList(), size.width, size.height)) },
                     ) { Text("OK · 确认") }
@@ -873,7 +870,7 @@ fun ZoomImageDialog(resId: Int, onDismiss: () -> Unit) {
                 ),
                 contentScale = ContentScale.Fit,
             )
-            TextButton(
+            NfTextButton(
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
             ) { Text("Schließen · 关闭", color = Color.White) }

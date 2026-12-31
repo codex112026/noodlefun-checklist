@@ -40,10 +40,22 @@ internal fun recognizeDocument(text: String, suppliers: List<String>): DocumentI
         .sortedByDescending { it.length }
         .let { candidates -> candidates.firstOrNull()?.takeIf { first -> candidates.drop(1).all { first.contains(it,true) } } }.orEmpty()
     val ls = Regex("(?iu)\\bLieferschein(?:nummer|-?\\s*Nr\\.?)?\\b").containsMatchIn(t)
-    val rn = Regex("(?iu)\\bRechnung(?:snummer|s-?\\s*Nr\\.?)?\\b").containsMatchIn(t)
+    val rn = Regex("(?iu)\\bRechnung(?:snummer|s?[- ]?\\s*Nr\\.?)?\\b").containsMatchIn(t)
     val type = if (ls && !rn) "LS" else if (rn && !ls) "RN" else ""
-    val label = when(type) {"LS" -> "Lieferschein(?:nummer|-?\\s*Nr\\.?)"; "RN" -> "Rechnung(?:snummer|s-?\\s*Nr\\.?)"; else -> null}
+    val label = when(type) {"LS" -> "Lieferschein(?:nummer|-?\\s*Nr\\.?|(?=[ \t]*:))"; "RN" -> "Rechnung(?:snummer|s?[- ]?\\s*Nr\\.?|(?=[ \t]*:))"; else -> null}
     val numbers = label?.let { Regex("(?iu)\\b$it[ \\t]*[:#]?[ \\t]*([A-Z0-9][A-Z0-9/-]{1,39})(?![A-Z0-9/-])").findAll(t)
         .map { it.groupValues[1] }.filter { it.any(Char::isDigit) }.distinct().toList() }.orEmpty()
     return DocumentInfo(supplier,type,numbers.singleOrNull().orEmpty())
+}
+
+// Separate namespace for test drafts and jobs, never promoted to live transport.
+internal fun scanOwner(owner:String,test:Boolean):String=if(test) "test-"+owner.ifEmpty{"local"} else owner
+internal fun mayUploadScan(owner:String,requested:Boolean):Boolean=requested && owner.isNotBlank() && !owner.startsWith("test-")
+internal fun validHomeDropToken(token:String):Boolean=Regex("^(?:hd_)?[a-f0-9]{64}$").matches(token)
+
+// Recovery never promotes test jobs or silently crosses an unrelated destination.
+internal fun mayRecoverDocument(eligible:Boolean,status:String,previousOwner:String,owner:String,previousDestination:String,destination:String):Boolean {
+    if(!eligible || previousOwner.startsWith("test-") || owner.isBlank() || owner.startsWith("test-") || destination.isBlank())return false
+    if(status!="quarantine" && !(status=="pending" && previousOwner!=owner))return false
+    return previousDestination==destination || (previousDestination.isBlank() && previousOwner==owner)
 }

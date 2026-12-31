@@ -203,10 +203,10 @@ async function viewEntries() {
     const [y, m] = $('#fMonth').value.split('-').map(Number);
     const from = new Date(y, m - 1, 1).getTime(); const to = new Date(y, m, 1).getTime();
     const form = $('#fForm').value;
-    const { entries } = await api(`/api/admin/entries?from=${from}&to=${to}&limit=1000${form ? '&form=' + form : ''}`);
+    const { entries, hasMore } = await api(`/api/admin/entries?from=${from}&to=${to}&limit=1000${form ? '&form=' + form : ''}`);
     if (!entries.length) { $('#entriesOut').innerHTML = 'Keine Einträge. · 没有记录。'; return; }
-    $('#entriesOut').innerHTML = `<table><thead><tr><th>Datum · 日期</th><th>Formular · 表格</th><th>Name · 姓名</th><th></th></tr></thead><tbody>${
-      entries.map((e) => `<tr class="row" data-id="${e.id}"><td>${fmtDT(e.t)}</td><td>${esc(FORM_BY_ID[e.form]?.de || e.form)}</td><td>${esc(e.name)}${e.v._editedAt ? ' <span class="muted">(geändert)</span>' : ''}</td><td>${hasIssue(e) ? '<span class="warn">⚠</span>' : ''}</td></tr>`).join('')
+    $('#entriesOut').innerHTML = `<div class="record-stats"><div><small>Einträge · 记录</small><strong>${entries.length}${hasMore?'+':''}</strong></div><div><small>Ohne Auffälligkeit · 无异常</small><strong>${entries.filter(e=>!hasIssue(e)).length}</strong></div><div><small>Auffällig · 异常</small><strong>${entries.filter(hasIssue).length}</strong></div></div>` + (hasMore ? '<p class="warn">Mehr als 1000 Einträge · 超过 1000 条，请缩小筛选范围。</p>' : '') + `<table><thead><tr><th>Datum · 日期</th><th>Formular · 表格</th><th>Name · 姓名</th><th>Status · 状态</th></tr></thead><tbody>${
+      entries.map((e) => `<tr class="row" data-id="${e.id}"><td>${fmtDT(e.t)}</td><td>${esc(FORM_BY_ID[e.form]?.de || e.form)}</td><td>${esc(e.name)}${e.v._editedAt ? ' <span class="muted">(geändert)</span>' : ''}</td><td>${hasIssue(e) ? '<span class="status-pill is-off">Auffällig · 异常</span>' : '<span class="status-pill is-active">OK · 无异常</span>'}</td></tr>`).join('')
     }</tbody></table>`;
     const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
     document.querySelectorAll('#entriesOut tr.row').forEach((tr) => tr.addEventListener('click', () => {
@@ -326,7 +326,8 @@ async function viewExport() {
     if ($('#xForm').value) q.set('form',$('#xForm').value);
     $('#xOut').textContent='Laden…';
     try {
-      await loadItems(); const {entries}=await api('/api/admin/entries?'+q.toString());
+      await loadItems(); const {entries,hasMore}=await api('/api/admin/entries?'+q.toString());
+      if(hasMore){state.exportEntries=[];$('#xOut').textContent='Mehr als 1000 Einträge; Zeitraum eingrenzen. · 超过 1000 条，禁止不完整导出，请缩小日期范围。';return;}
       state.exportEntries=entries;
       $('#xOut').innerHTML=`<div class="bar"><strong>${entries.length} Einträge · 条记录</strong><button class="primary" id="xPdf" ${entries.length?'':'disabled'}>PDF speichern / Drucken · 导出PDF</button></div>`+
         (entries.length?`<table><thead><tr><th>Datum</th><th>Formular</th><th>Name</th></tr></thead><tbody>${entries.map(e=>`<tr><td>${fmtDT(e.t)}</td><td>${esc(FORM_BY_ID[e.form]?.de||e.form)}</td><td>${esc(e.name)}</td></tr>`).join('')}</tbody></table>`:'Keine Einträge im Zeitraum. · 此日期范围没有记录。');
@@ -386,10 +387,10 @@ async function viewEmails() {
           <div class="save-row"><button class="primary" data-save-perms="${encodeURIComponent(e.email)}">保存权限 · Rechte speichern</button></div>
         </div>
       </section>`; }).join('') || '<div class="empty-state">Noch keine freigegebenen E-Mail-Adressen. · 暂无授权邮箱。</div>'}</div>`;
-  $('#emailAdd').addEventListener('click', async () => {
-    const email = $('#emailNew').value.trim(); if (!email) return;
-    await api('/api/admin/emails', { method: 'POST', body: { email } }); viewEmails();
-  });
+  const addEmail=async()=>{const button=$('#emailAdd');const email=$('#emailNew').value.trim();if(!email||button.disabled)return;
+    button.disabled=true;try{await api('/api/admin/emails',{method:'POST',body:{email}});await viewEmails()}catch(e){alert(e.message)}finally{button.disabled=false}};
+  $('#emailAdd').addEventListener('click',addEmail);
+  $('#emailNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addEmail()}});
   document.querySelectorAll('[data-email-off],[data-email-on]').forEach((b) => b.addEventListener('click', async () => {
     const email = decodeURIComponent(b.dataset.emailOff || b.dataset.emailOn); const active = !!b.dataset.emailOn;
     if (!active && !confirm('E-Mail deaktivieren? Zugehörige Geräte verlieren sofort die Synchronisierung. · 停用邮箱？关联设备将立即失去同步权限。')) return;
@@ -434,19 +435,22 @@ async function viewDevices() {
   const { devices } = await api('/api/admin/devices');
   $('#view').innerHTML = `
     <h2>Geräte · 设备</h2>
-    <p class="muted">Geräte werden durch eine freigegebene E-Mail-Adresse aktiviert. Einzelne Geräte können hier separat gesperrt werden. · 设备通过授权邮箱激活，也可以在这里单独撤销某台设备。</p>
+    <p class="muted">Neue Geräte erst nach Prüfung der Geräte-ID freigeben. · 核对设备 ID 后批准新设备。</p>
     <table><thead><tr><th>Gerät · 设备</th><th>E-Mail</th><th>Aktiviert</th><th>Zuletzt aktiv</th><th>Status</th><th></th></tr></thead><tbody>${
-      devices.map((d) => `<tr><td>${esc(d.name)}<br><small class="muted">${esc(d.id)}</small></td><td>${esc(d.email || '–')}</td><td>${fmtDT(d.created_at)}</td><td>${d.last_seen ? fmtDT(d.last_seen) : '–'}</td><td>${d.revoked ? '<span class="warn">gesperrt</span>' : 'aktiv'}</td><td>${d.revoked ? '' : `<button data-hd="${esc(d.id)}" data-allowed="${d.homedrop_allowed ? 0 : 1}">${d.homedrop_allowed ? "HomeDrop entziehen · 撤销接入" : "HomeDrop erlauben · 允许接入"}</button> <button class="danger" data-rev="${d.id}">Sperren · 停用</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Noch keine Geräte. · 暂无设备。</td></tr>'
+      devices.map((d) => `<tr><td>${esc(d.name)}<br><small class="muted">${esc(d.id)}</small></td><td>${esc(d.email || '–')}</td><td>${fmtDT(d.created_at)}</td><td>${d.last_seen ? fmtDT(d.last_seen) : '–'}</td><td>${d.revoked ? '<span class="warn">gesperrt</span>' : d.approved ? 'aktiv · 已批准' : 'Wartet · 待批准'}</td><td>${d.revoked ? '' : !d.approved ? `<button data-approve="${esc(d.id)}">Freigeben · 批准</button> <button class="danger" data-rev="${esc(d.id)}">Ablehnen · 拒绝</button>` : `<button data-hd="${esc(d.id)}" data-allowed="${d.homedrop_allowed ? 0 : 1}">${d.homedrop_allowed ? "HomeDrop entziehen · 撤销接入" : "HomeDrop erlauben · 允许接入"}</button> <button class="danger" data-rev="${d.id}">Sperren · 停用</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Noch keine Geräte. · 暂无设备。</td></tr>'
     }</tbody></table>`;
+  document.querySelectorAll('[data-approve]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('Geräte-ID am tatsächlichen Handy prüfen. · 确认本人手机上的设备 ID 后批准？'))return;
+    try{await api('/api/admin/devices/'+b.dataset.approve+'/approve',{method:'POST'});viewDevices()}catch(e){alert(e.message)}
+  });
   document.querySelectorAll('[data-hd]').forEach(b=>b.onclick=async()=>{
     const allowed=b.dataset.allowed==='1';
-    if(!confirm(allowed?'Geräte-ID am Handy prüfen und HomeDrop freigeben? · 核对手机设备 ID 后授权？':'HomeDrop-Zugriff sperren? Bereits bekannte Token ggf. in HomeDrop rotieren. · 撤销接入？如有泄露请在 HomeDrop 轮换 Token。'))return;
+    if(!confirm(allowed?'Geräte-ID am Handy prüfen und HomeDrop freigeben? · 核对手机设备 ID 后授权？':'HomeDrop-Zugriff sperren? HomeDrop-Token danach zwingend rotieren. · 撤销接入后必须在 HomeDrop 轮换 Token。'))return;
     try{await api('/api/admin/homedrop/devices/'+b.dataset.hd,{method:'PUT',body:{allowed}});viewDevices()}catch(e){alert(e.message)}
   });
   document.querySelectorAll('[data-rev]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('Gerät sperren? Es kann dann nicht mehr synchronisieren. · 停用该设备？之后它无法再同步。')) return;
-    await api(`/api/admin/devices/${b.dataset.rev}/revoke`, { method: 'POST' });
-    viewDevices();
+    if(b.disabled)return;b.disabled=true;try{await api(`/api/admin/devices/${b.dataset.rev}/revoke`, { method: 'POST' });await viewDevices()}catch(e){alert(e.message)}finally{b.disabled=false}
   }));
 }
 
@@ -459,12 +463,14 @@ async function viewHomeDrop(){
    <label>Server (HTTPS)<input id="hdBase" type="url" required value="${esc(cfg.baseUrl)}" placeholder="https://drop.example.com"></label>
    <label>Application ID<input id="hdApp" required value="${esc(cfg.applicationId)}"></label>
    <label>API Token<input id="hdToken" type="password" autocomplete="new-password" placeholder="${cfg.tokenConfigured?'Gespeichert · 已配置':'Token'}"></label>
+   ${cfg.rotationRequired?'<p class="warn">Token zuerst in HomeDrop rotieren und hier speichern. · 请先在 HomeDrop 轮换凭证，再保存新凭证；授权设备将自动同步。</p>':''}
+   <div id="hdMigration" hidden><label><input id="hdConfirmMigration" type="checkbox" style="width:auto;min-height:0"> Altes Token widerrufen / 已确认旧凭证撤销，或旧服务已停用</label><label>Admin-Passwort · 管理员密码<input id="hdMigrationPassword" type="password" autocomplete="current-password"></label><p class="warn">Bei nicht erreichbarem Altserver ist die Sperre nicht technisch überprüfbar. · 旧服务不可达时无法由系统验证，需管理员确认。</p></div>
    <p class="muted">Nur bei Änderung eingeben; Geräte unter Geräte freigeben. · 修改时才输入；在设备页授权手机。</p>
    <div class="bar"><label>Datum · 日期<select id="hdDate"><option>yy-MM-dd</option><option>yyyy-MM-dd</option><option>dd-MM-yy</option></select></label>
    <label>Trennzeichen · 分隔符<select id="hdSep"><option>_</option><option>-</option></select></label>
    <label>Reihenfolge · 顺序<select id="hdOrder"><option value="date-supplier-type">Datum – Lieferant – Beleg</option><option value="supplier-date-type">Lieferant – Datum – Beleg</option><option value="supplier-type-date">Lieferant – Beleg – Datum</option></select></label>
    <label>PDF lokal behalten · 本地保留<select id="hdKeep"><option value="0">Unbegrenzt · 永久</option><option value="30">30 Tage</option><option value="90">90 Tage</option><option value="365">365 Tage</option></select></label></div>
-   <p id="hdPreview"></p><div class="bar"><button type="submit">Speichern · 保存</button><button type="button" class="secondary" id="hdTest">Verbindung testen · 测试连接</button></div><p id="hdMessage" role="status"></p>
+   <p id="hdPreview"></p><div class="actions"><button type="submit" class="primary">Speichern · 保存</button><button type="button" class="ghost" id="hdTest">Verbindung testen · 测试连接</button></div><p id="hdMessage" role="status"></p>
   </form><h3>Upload-Protokoll · 上传日志</h3><p class="muted">30 Tage · ${logs.lastSync?'Zuletzt synchronisiert: '+fmtDT(logs.lastSync):'Noch keine Daten · 暂无记录'}</p>
   <div style="overflow:auto"><table><thead><tr><th>Datei · 文件</th><th>Zeit · 时间</th><th>Status</th><th>Grund · 原因</th></tr></thead><tbody>${logs.logs.map(l=>`<tr><td>${esc(l.name)}</td><td>${fmtDT(l.time)}</td><td>${l.result==='uploaded'?'Gespeichert · 已上传':'Fehler · 失败'}</td><td>${esc(l.reason||'–')}</td></tr>`).join('')||'<tr><td colspan="4">Keine Einträge · 暂无记录</td></tr>'}</tbody></table></div>`;
   $('#hdDate').value=cfg.naming.date;$('#hdSep').value=cfg.naming.separator;$('#hdOrder').value=cfg.naming.order;
@@ -473,7 +479,9 @@ async function viewHomeDrop(){
   const naming=()=>({date:$('#hdDate').value,separator:$('#hdSep').value,order:$('#hdOrder').value});
   const preview=()=>{const n=naming();const d=new Date();const date=n.date==='dd-MM-yy'?`${pad(d.getDate())}-${pad(d.getMonth()+1)}-${String(d.getFullYear()).slice(-2)}`:`${n.date==='yy-MM-dd'?String(d.getFullYear()).slice(-2):d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;$('#hdPreview').textContent=n.order.split('-').map(x=>({date,supplier:'METRO',type:'LS-123456'})[x]).join(n.separator)+'.pdf'};
   ['hdDate','hdSep','hdOrder'].forEach(id=>$('#'+id).onchange=preview);preview();
-  $('#hdConfig').onsubmit=async e=>{e.preventDefault();const msg=$('#hdMessage');try{await api('/api/admin/homedrop/config',{method:'PUT',body:{baseUrl:$('#hdBase').value,applicationId:$('#hdApp').value,token:$('#hdToken').value,naming:naming(),keepDays:Number($('#hdKeep').value)}});$('#hdToken').value='';msg.textContent='Gespeichert · 已保存'}catch(err){msg.textContent=err.message}};
+  const migration=()=>{const moving=cfg.tokenConfigured&&($('#hdBase').value.replace(/\/$/,'')!==cfg.baseUrl||$('#hdApp').value!==cfg.applicationId);$('#hdMigration').hidden=!moving;return moving};
+  $('#hdBase').oninput=migration;$('#hdApp').oninput=migration;migration();
+  $('#hdConfig').onsubmit=async e=>{e.preventDefault();const msg=$('#hdMessage');try{await api('/api/admin/homedrop/config',{method:'PUT',body:{baseUrl:$('#hdBase').value,applicationId:$('#hdApp').value,token:$('#hdToken').value,naming:naming(),keepDays:Number($('#hdKeep').value),migrationConfirmed:migration()&&$('#hdConfirmMigration').checked,adminPassword:migration()?$('#hdMigrationPassword').value:''}});$('#hdToken').value='';$('#hdMigrationPassword').value='';msg.textContent='Gespeichert · 已保存'}catch(err){msg.textContent=err.message}};
   $('#hdTest').onclick=async()=>{const msg=$('#hdMessage');msg.textContent='Prüfe… · 检测中';try{await api('/api/admin/homedrop/test',{method:'POST'});msg.textContent='Verbindung OK · 连接正常'}catch(err){msg.textContent=err.message}};
 }
 
@@ -499,3 +507,9 @@ $('#loginForm').addEventListener('submit', async (ev) => {
 });
 
 api('/api/admin/me').then(() => { showApp(); openTab('entries'); }).catch(() => showLogin());
+
+// Design theme only; all existing API operations above remain real.
+const themeToggle=$('#themeToggle');
+function theme(dark){document.body.classList.toggle('dark',dark);themeToggle.setAttribute('aria-pressed',String(dark));try{localStorage.setItem('nf-admin-theme',dark?'dark':'light')}catch{}}
+try{const saved=localStorage.getItem('nf-admin-theme');if(saved===null){document.body.classList.toggle('dark',matchMedia('(prefers-color-scheme: dark)').matches);themeToggle.setAttribute('aria-pressed',String(document.body.classList.contains('dark')));matchMedia('(prefers-color-scheme: dark)').addEventListener('change',e=>{if(localStorage.getItem('nf-admin-theme')===null){document.body.classList.toggle('dark',e.matches);themeToggle.setAttribute('aria-pressed',String(e.matches))}})}else theme(saved==='dark')}catch{theme(false)}
+themeToggle.addEventListener('click',()=>theme(!document.body.classList.contains('dark')));
