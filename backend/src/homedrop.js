@@ -14,7 +14,7 @@ const bytes = s => new Uint8Array(s.match(/../g).map(x => parseInt(x,16)));
 function normalizeBase(input) {
   const u = new URL(String(input || ''));
   // Cloudflare Worker uses the configured public HTTPS origin only.
-  if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || !['','/'].includes(u.pathname) ||
+  if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || !/^\/*$/.test(u.pathname) ||
       !/^[a-z0-9.-]+$/.test(u.hostname) || !u.hostname.includes('.') || /^\d+(?:\.\d+){3}$/.test(u.hostname) ||
       /\.(localhost|local|internal|lan|home|invalid|test)$/.test(u.hostname)) throw Error('HTTPS origin required');
   return u.origin;
@@ -61,24 +61,47 @@ function options(b) {
   if (!Number.isInteger(days) || days < 0 || days > 3650) throw Error('Invalid retention');
   return {naming:{date:naming.date,separator:naming.separator,order:naming.order},days};
 }
-async function testConnection(env, row) {
-  if (!row) return error(400,'HomeDrop nicht konfiguriert');
-  try {
-    const token = await open(env,row);
-    const res = await fetch(row.base_url+'/api/v1/apps/'+row.application_id+'/health', {headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(10000)});
-    if (res.status !== 200) return error(502,'HomeDrop: HTTP '+res.status);
-    const body = await res.json();
-    if (body.applicationId !== row.application_id || body.available !== true) return error(502,'HomeDrop: Antwort ungültig');
-    return json({ok:true});
-  } catch { return error(502,'HomeDrop nicht erreichbar oder Zugang ungültig'); }
+function health(row, token, signal) {
+  const base = normalizeBase(row.base_url);
+  return fetch(base+'/api/v1/apps/'+row.application_id+'/health', {
+    headers:{authorization:'Bearer '+token, accept:'application/json'},
+    redirect:'error', cache:'no-store', signal
+  });
 }
+async function testConnection(env, row) {
+  if (!row) return error(400,'HomeDrop nicht konfiguriert · 请先保存配置');
+  let token;
+  try {
+    normalizeBase(row.base_url);
+    if (!idPattern.test(row.application_id)) throw Error();
+    token = await open(env,row);
+  } catch { return error(400,'Konfiguration oder Schlüssel ungültig · 配置无效或凭证无法解密'); }
+  const signal = AbortSignal.timeout(10000);
+  try {
+    const res = await health(row,token,signal);
+    const status = res.status;
+    if ([401,403].includes(status)) return error(502,'Zugriff verweigert · 应用或凭证被拒绝 HTTP '+status);
+    if ([525,526].includes(status)) return error(502,'TLS-Fehler · TLS 连接失败 HTTP '+status);
+    if (status===530) return error(502,'Netzwerk/DNS · 网络或域名解析失败 HTTP 530');
+    if (status!==200) return error(502,(status>=500?'Serverfehler · 服务端错误':'HomeDrop-Anfrage abgelehnt · 请求被拒绝，请检查地址和接口')+' HTTP '+status);
+    const body = JSON.parse(await res.text());
+    if (body?.applicationId!==row.application_id || body.available!==true)
+      return error(502,'HomeDrop: Antwort ungültig · 应用不匹配或不可用');
+    return json({ok:true});
+  } catch (e) {
+    if (signal.aborted || e.name==='TimeoutError') return error(504,'Zeitüberschreitung · 连接超时');
+    if (e instanceof SyntaxError) return error(502,'Ungültige Antwort · 服务端响应不是有效 JSON');
+    return error(502,'Netzwerk/DNS/TLS · 网络、域名解析或 TLS 连接失败');
+  }
+}
+
 export async function adminHomeDrop(request, env, path, method) {
   if (new URL(request.url).protocol !== 'https:') return error(403,'HTTPS erforderlich');
   if (path === '/api/admin/homedrop/config' && method === 'GET') return json(visible(await getConfig(env)));
   if (path === '/api/admin/homedrop/config' && method === 'PUT') {
     try {
       const body=await parseBody(request), current=await getConfig(env);
-      const base=normalizeBase(body.baseUrl), app=String(body.applicationId||'');
+      const base=normalizeBase(body.baseUrl), app=String(body.applicationId||'').trim();
       if (!idPattern.test(app)) return error(400,'Application ID ungültig');
       const {naming,days}=options(body);
       let token=String(body.token||'').trim();
@@ -95,7 +118,8 @@ export async function adminHomeDrop(request, env, path, method) {
         const candidate={...current,base_url:base,application_id:app};
         const sealedCandidate=await seal(env,token,base,app);
         candidate.token_cipher=sealedCandidate.cipher;candidate.token_iv=sealedCandidate.iv;
-        if((await testConnection(env,candidate)).status!==200) return error(409,'Neues Token nicht verifiziert · 新凭证未通过验证');
+        const check=await testConnection(env,candidate);
+        if(!check.ok) return error(409,(await check.json()).error);
         if(moving){
           const given=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(String(body.adminPassword||''))));
           const expected=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(env.ADMIN_PASSWORD||'')));
@@ -103,7 +127,7 @@ export async function adminHomeDrop(request, env, path, method) {
           if(!env.ADMIN_PASSWORD || difference || body.migrationConfirmed!==true)return error(403,'Admin-Passwort und Bestätigung der alten Sperre erforderlich · 确认旧服务已撤销凭证并重新输入管理员密码');
         }
         let prior=null;
-        try{prior=await fetch(current.base_url+'/api/v1/apps/'+current.application_id+'/health',{headers:{authorization:'Bearer '+oldToken},redirect:'error',signal:AbortSignal.timeout(10000)})}catch{}
+        try{prior=await health(current,oldToken,AbortSignal.timeout(10000))}catch{}
         if(prior?.status===200)return error(409,'Altes Token noch gültig · 旧凭证仍有效');
         if(![401,403].includes(prior?.status) && !moving)return error(409,'Sperre nicht bestätigt · 无法确认旧凭证已撤销');
         if(moving)migrationAudit={prior:prior?.status??0,verified:[401,403].includes(prior?.status)};
@@ -119,7 +143,19 @@ export async function adminHomeDrop(request, env, path, method) {
       return json({ok:true,updatedAt:now});
     } catch { return error(400,'Konfiguration ungültig; Token bei Schlüsselwechsel erneut eingeben'); }
   }
-  if (path === '/api/admin/homedrop/test' && method === 'POST') return testConnection(env,await getConfig(env));
+  if (path === '/api/admin/homedrop/test' && method === 'POST') {
+    const row=await getConfig(env);
+    if(row?.rotation_required) return error(409,'Token wechseln · 请先轮换并保存新凭证');
+    const changed=()=>error(409,'Konfiguration geändert · 配置已变化，请刷新页面');
+    const version=request.headers.get('x-homedrop-version');
+    if(version!==null && version!==String(row?.updated_at??0)) return changed();
+    const result=await testConnection(env,row);
+    if(result.ok){
+      const latest=await getConfig(env);
+      if(latest?.rotation_required || latest?.token_cipher!==row.token_cipher) return changed();
+    }
+    return result;
+  }
   if (path === '/api/admin/homedrop/logs' && method === 'GET') {
     const rows=(await env.DB.prepare('SELECT name,time,result,reason,received_at FROM homedrop_upload_logs WHERE received_at >= ? ORDER BY received_at DESC LIMIT 500').bind(Date.now()-30*DAY).all()).results;
     return json({logs:rows,lastSync:rows[0]?.received_at||0});

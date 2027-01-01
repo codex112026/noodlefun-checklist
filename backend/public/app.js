@@ -72,7 +72,7 @@ const state = { items: {}, tab: 'entries' };
 async function api(path, opts = {}) {
   const res = await fetch(path, {
     method: opts.method || 'GET',
-    headers: { 'content-type': 'application/json', 'x-requested-with': 'nf' },
+    headers: { 'content-type': 'application/json', 'x-requested-with': 'nf', ...(opts.hdVersion!=null?{'x-homedrop-version':String(opts.hdVersion)}:{}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
     credentials: 'same-origin',
   });
@@ -250,7 +250,7 @@ async function viewLists() {
     </div>
     <p class="muted">Löschen entfernt den Eintrag aus App und Formularen; bisherige Aufzeichnungen und PDFs bleiben erhalten. · 删除后该项从app和表格中消失，已有记录和PDF不受影响。</p>
     <table><thead><tr><th>${esc(spec.nameLabel)}</th>${spec.fields.map((f) => `<th>${esc(f.label.split(' · ')[0])}</th>`).join('')}<th>Aktiv</th><th></th></tr></thead><tbody>${
-      rows.map((it) => `<tr><td>${esc(it.name)}</td>${spec.fields.map((f) => `<td>${esc(it.attrs[f.k] || '')}</td>`).join('')}<td>${it.active ? 'ja' : 'nein'}</td>
+      rows.map((it) => `<tr><td>${esc(it.name)}</td>${spec.fields.map((f) => `<td>${esc(it.attrs[f.k] || '')}</td>`).join('')}<td><span class="status-pill ${it.active?'is-active':'is-off'}">${it.active ? 'ja' : 'nein'}</span></td>
         <td><button class="ghost" data-edit="${it.id}">Bearbeiten</button> <button class="danger" data-del="${it.id}">Löschen</button></td></tr>`).join('') || `<tr><td colspan="${spec.fields.length + 3}" class="muted">Noch keine Einträge – sie erscheinen nach der ersten Synchronisierung der App. · 还没有数据，手机首次同步后会出现。</td></tr>`
     }</tbody></table>`;
   $('#lSel').addEventListener('change', (e) => { state.currentList = e.target.value; viewLists(); });
@@ -437,7 +437,7 @@ async function viewDevices() {
     <h2>Geräte · 设备</h2>
     <p class="muted">Neue Geräte erst nach Prüfung der Geräte-ID freigeben. · 核对设备 ID 后批准新设备。</p>
     <table><thead><tr><th>Gerät · 设备</th><th>E-Mail</th><th>Aktiviert</th><th>Zuletzt aktiv</th><th>Status</th><th></th></tr></thead><tbody>${
-      devices.map((d) => `<tr><td>${esc(d.name)}<br><small class="muted">${esc(d.id)}</small></td><td>${esc(d.email || '–')}</td><td>${fmtDT(d.created_at)}</td><td>${d.last_seen ? fmtDT(d.last_seen) : '–'}</td><td>${d.revoked ? '<span class="warn">gesperrt</span>' : d.approved ? 'aktiv · 已批准' : 'Wartet · 待批准'}</td><td>${d.revoked ? '' : !d.approved ? `<button data-approve="${esc(d.id)}">Freigeben · 批准</button> <button class="danger" data-rev="${esc(d.id)}">Ablehnen · 拒绝</button>` : `<button data-hd="${esc(d.id)}" data-allowed="${d.homedrop_allowed ? 0 : 1}">${d.homedrop_allowed ? "HomeDrop entziehen · 撤销接入" : "HomeDrop erlauben · 允许接入"}</button> <button class="danger" data-rev="${d.id}">Sperren · 停用</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Noch keine Geräte. · 暂无设备。</td></tr>'
+      devices.map((d) => `<tr><td>${esc(d.name)}<br><small class="muted">${esc(d.id)}</small></td><td>${esc(d.email || '–')}</td><td>${fmtDT(d.created_at)}</td><td>${d.last_seen ? fmtDT(d.last_seen) : '–'}</td><td><span class="status-pill ${d.revoked?'is-off':d.approved?'is-active':'is-pending'}">${d.revoked?'gesperrt · 已停用':d.approved?'aktiv · 已批准':'Wartet · 待批准'}</span></td><td>${d.revoked ? '' : !d.approved ? `<button data-approve="${esc(d.id)}">Freigeben · 批准</button> <button class="danger" data-rev="${esc(d.id)}">Ablehnen · 拒绝</button>` : `<button data-hd="${esc(d.id)}" data-allowed="${d.homedrop_allowed ? 0 : 1}">${d.homedrop_allowed ? "HomeDrop entziehen · 撤销接入" : "HomeDrop erlauben · 允许接入"}</button> <button class="danger" data-rev="${d.id}">Sperren · 停用</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Noch keine Geräte. · 暂无设备。</td></tr>'
     }</tbody></table>`;
   document.querySelectorAll('[data-approve]').forEach(b=>b.onclick=async()=>{
     if(!confirm('Geräte-ID am tatsächlichen Handy prüfen. · 确认本人手机上的设备 ID 后批准？'))return;
@@ -463,7 +463,7 @@ async function viewHomeDrop(){
    <label>Server (HTTPS)<input id="hdBase" type="url" required value="${esc(cfg.baseUrl)}" placeholder="https://drop.example.com"></label>
    <label>Application ID<input id="hdApp" required value="${esc(cfg.applicationId)}"></label>
    <label>API Token<input id="hdToken" type="password" autocomplete="new-password" placeholder="${cfg.tokenConfigured?'Gespeichert · 已配置':'Token'}"></label>
-   ${cfg.rotationRequired?'<p class="warn">Token zuerst in HomeDrop rotieren und hier speichern. · 请先在 HomeDrop 轮换凭证，再保存新凭证；授权设备将自动同步。</p>':''}
+   ${cfg.rotationRequired?'<p id="hdRotation" class="warn">Token zuerst in HomeDrop rotieren und hier speichern. · 请先在 HomeDrop 轮换凭证，再保存新凭证；授权设备将自动同步。</p>':''}
    <div id="hdMigration" hidden><label><input id="hdConfirmMigration" type="checkbox" style="width:auto;min-height:0"> Altes Token widerrufen / 已确认旧凭证撤销，或旧服务已停用</label><label>Admin-Passwort · 管理员密码<input id="hdMigrationPassword" type="password" autocomplete="current-password"></label><p class="warn">Bei nicht erreichbarem Altserver ist die Sperre nicht technisch überprüfbar. · 旧服务不可达时无法由系统验证，需管理员确认。</p></div>
    <p class="muted">Nur bei Änderung eingeben; Geräte unter Geräte freigeben. · 修改时才输入；在设备页授权手机。</p>
    <div class="bar"><label>Datum · 日期<select id="hdDate"><option>yy-MM-dd</option><option>yyyy-MM-dd</option><option>dd-MM-yy</option></select></label>
@@ -472,17 +472,60 @@ async function viewHomeDrop(){
    <label>PDF lokal behalten · 本地保留<select id="hdKeep"><option value="0">Unbegrenzt · 永久</option><option value="30">30 Tage</option><option value="90">90 Tage</option><option value="365">365 Tage</option></select></label></div>
    <p id="hdPreview"></p><div class="actions"><button type="submit" class="primary">Speichern · 保存</button><button type="button" class="ghost" id="hdTest">Verbindung testen · 测试连接</button></div><p id="hdMessage" role="status"></p>
   </form><h3>Upload-Protokoll · 上传日志</h3><p class="muted">30 Tage · ${logs.lastSync?'Zuletzt synchronisiert: '+fmtDT(logs.lastSync):'Noch keine Daten · 暂无记录'}</p>
-  <div style="overflow:auto"><table><thead><tr><th>Datei · 文件</th><th>Zeit · 时间</th><th>Status</th><th>Grund · 原因</th></tr></thead><tbody>${logs.logs.map(l=>`<tr><td>${esc(l.name)}</td><td>${fmtDT(l.time)}</td><td>${l.result==='uploaded'?'Gespeichert · 已上传':'Fehler · 失败'}</td><td>${esc(l.reason||'–')}</td></tr>`).join('')||'<tr><td colspan="4">Keine Einträge · 暂无记录</td></tr>'}</tbody></table></div>`;
+  <div style="overflow:auto"><table><thead><tr><th>Datei · 文件</th><th>Zeit · 时间</th><th>Status</th><th>Grund · 原因</th></tr></thead><tbody>${logs.logs.map(l=>`<tr><td>${esc(l.name)}</td><td>${fmtDT(l.time)}</td><td>${l.result==='uploaded'?'Server-Zwischenspeicher · 服务器已暂存':'Fehler · 失败'}</td><td>${esc(l.reason||'–')}</td></tr>`).join('')||'<tr><td colspan="4">Keine Einträge · 暂无记录</td></tr>'}</tbody></table></div>`;
   $('#hdDate').value=cfg.naming.date;$('#hdSep').value=cfg.naming.separator;$('#hdOrder').value=cfg.naming.order;
   if(![0,30,90,365].includes(cfg.keepDays)){const o=document.createElement('option');o.value=String(cfg.keepDays);o.textContent=cfg.keepDays+' Tage';$('#hdKeep').append(o)}
   $('#hdKeep').value=String(cfg.keepDays);
   const naming=()=>({date:$('#hdDate').value,separator:$('#hdSep').value,order:$('#hdOrder').value});
   const preview=()=>{const n=naming();const d=new Date();const date=n.date==='dd-MM-yy'?`${pad(d.getDate())}-${pad(d.getMonth()+1)}-${String(d.getFullYear()).slice(-2)}`:`${n.date==='yy-MM-dd'?String(d.getFullYear()).slice(-2):d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;$('#hdPreview').textContent=n.order.split('-').map(x=>({date,supplier:'METRO',type:'LS-123456'})[x]).join(n.separator)+'.pdf'};
   ['hdDate','hdSep','hdOrder'].forEach(id=>$('#'+id).onchange=preview);preview();
-  const migration=()=>{const moving=cfg.tokenConfigured&&($('#hdBase').value.replace(/\/$/,'')!==cfg.baseUrl||$('#hdApp').value!==cfg.applicationId);$('#hdMigration').hidden=!moving;return moving};
-  $('#hdBase').oninput=migration;$('#hdApp').oninput=migration;migration();
-  $('#hdConfig').onsubmit=async e=>{e.preventDefault();const msg=$('#hdMessage');try{await api('/api/admin/homedrop/config',{method:'PUT',body:{baseUrl:$('#hdBase').value,applicationId:$('#hdApp').value,token:$('#hdToken').value,naming:naming(),keepDays:Number($('#hdKeep').value),migrationConfirmed:migration()&&$('#hdConfirmMigration').checked,adminPassword:migration()?$('#hdMigrationPassword').value:''}});$('#hdToken').value='';$('#hdMigrationPassword').value='';msg.textContent='Gespeichert · 已保存'}catch(err){msg.textContent=err.message}};
-  $('#hdTest').onclick=async()=>{const msg=$('#hdMessage');msg.textContent='Prüfe… · 检测中';try{await api('/api/admin/homedrop/test',{method:'POST'});msg.textContent='Verbindung OK · 连接正常'}catch(err){msg.textContent=err.message}};
+  const form=$('#hdConfig'), msg=$('#hdMessage');
+  const base=()=>$('#hdBase').value.trim().replace(/\/+$/,'');
+  const app=()=>$('#hdApp').value.trim();
+  const migration=()=>{
+    const moving=cfg.tokenConfigured&&(base()!==cfg.baseUrl||app()!==cfg.applicationId);
+    $('#hdMigration').hidden=!moving;
+    return moving;
+  };
+  form.oninput=()=>{migration();msg.textContent=''};
+  migration();
+  async function run(action){
+    if(form.inert)return;
+    form.inert=true;
+    try{await action()}catch(err){msg.textContent=err.message}
+    finally{form.inert=false}
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    run(async()=>{
+      const moving=migration();
+      const body={baseUrl:base(),applicationId:app(),token:$('#hdToken').value,naming:naming(),
+        keepDays:Number($('#hdKeep').value),migrationConfirmed:moving&&$('#hdConfirmMigration').checked,
+        adminPassword:moving?$('#hdMigrationPassword').value:''};
+      const saved=await api('/api/admin/homedrop/config',{method:'PUT',body});
+      if(saved.ok!==true)throw Error('Speichern nicht bestätigt · 保存未确认');
+      if(!form.isConnected)return;
+      cfg.baseUrl=$('#hdBase').value=new URL(body.baseUrl).origin;
+      cfg.applicationId=$('#hdApp').value=body.applicationId;
+      cfg.updatedAt=saved.updatedAt;
+      cfg.tokenConfigured=true;
+      $('#hdToken').value=$('#hdMigrationPassword').value='';
+      $('#hdConfirmMigration').checked=false;
+      $('#hdRotation')?.remove();
+      migration();
+      msg.textContent='Gespeichert · 已保存';
+    });
+  };
+  $('#hdTest').onclick=()=>run(async()=>{
+    if(!cfg.tokenConfigured||migration()||$('#hdToken').value.trim()){
+      msg.textContent='Zuerst speichern · 请先保存连接配置';
+      return;
+    }
+    msg.textContent='Prüfe… · 检测中';
+    const result=await api('/api/admin/homedrop/test',{method:'POST',hdVersion:cfg.updatedAt});
+    if(result.ok!==true)throw Error('Ungültige Antwort · 后台响应无效');
+    msg.textContent='Verbindung OK · 连接正常';
+  });
 }
 
 const VIEWS = { entries: viewEntries, lists: viewLists, archive: viewArchive, export: viewExport, emails: viewEmails, devices: viewDevices, homedrop: viewHomeDrop };
