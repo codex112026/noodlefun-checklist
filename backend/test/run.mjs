@@ -424,7 +424,7 @@ await ok('HomeDrop: approved devices share encrypted config; new/revoked/test de
     globalThis.fetch=async (url, opts)=>{
       assert.equal(url,config.baseUrl+'/api/v1/apps/checklist/health');
       assert.equal(opts.headers.authorization,'Bearer '+config.token);
-      assert.equal(opts.redirect,'error');
+      assert.equal(opts.redirect,'manual');
       return new Response(JSON.stringify({applicationId:'checklist',available:true}),{status:200});
     };
     assert.equal((await admin('POST','/api/admin/homedrop/test')).status,200);

@@ -65,7 +65,7 @@ function health(row, token, signal) {
   const base = normalizeBase(row.base_url);
   return fetch(base+'/api/v1/apps/'+row.application_id+'/health', {
     headers:{authorization:'Bearer '+token, accept:'application/json'},
-    redirect:'error', cache:'no-store', signal
+    redirect:'manual', cache:'no-store', signal
   });
 }
 async function testConnection(env, row) {
@@ -80,6 +80,9 @@ async function testConnection(env, row) {
   try {
     const res = await health(row,token,signal);
     const status = res.status;
+    // Never forward the application credential to a redirect destination.
+    if ([301,302,303,307,308].includes(status))
+      return error(502,'Weiterleitung abgelehnt · 已拒绝重定向，请检查服务地址 HTTP '+status);
     if ([401,403].includes(status)) return error(502,'Zugriff verweigert · 应用或凭证被拒绝 HTTP '+status);
     if ([525,526].includes(status)) return error(502,'TLS-Fehler · TLS 连接失败 HTTP '+status);
     if (status===530) return error(502,'Netzwerk/DNS · 网络或域名解析失败 HTTP 530');
