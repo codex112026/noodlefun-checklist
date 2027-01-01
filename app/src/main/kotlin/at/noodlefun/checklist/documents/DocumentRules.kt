@@ -35,17 +35,40 @@ internal data class Naming(val date: String = "yy-MM-dd", val separator: String 
 
 internal fun recognizeDocument(text: String, suppliers: List<String>): DocumentInfo {
     val t = text.replace('\u00a0', ' ')
-    val supplier = suppliers.filter { it.isNotBlank() }.distinct()
+    val matches = suppliers.filter { it.isNotBlank() }.distinct()
         .filter { Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).containsMatchIn(t) }
         .sortedByDescending { it.length }
-        .let { candidates -> candidates.firstOrNull()?.takeIf { first -> candidates.drop(1).all { first.contains(it,true) } } }.orEmpty()
-    val ls = Regex("(?iu)\\bLieferschein(?:nummer|-?\\s*Nr\\.?)?\\b").containsMatchIn(t)
-    val rn = Regex("(?iu)\\bRechnung(?:snummer|s?[- ]?\\s*Nr\\.?)?\\b").containsMatchIn(t)
-    val type = if (ls && !rn) "LS" else if (rn && !ls) "RN" else ""
-    val label = when(type) {"LS" -> "Lieferschein(?:nummer|-?\\s*Nr\\.?|(?=[ \t]*:))"; "RN" -> "Rechnung(?:snummer|s?[- ]?\\s*Nr\\.?|(?=[ \t]*:))"; else -> null}
-    val numbers = label?.let { Regex("(?iu)\\b$it[ \\t]*[:#]?[ \\t]*([A-Z0-9][A-Z0-9/-]{1,39})(?![A-Z0-9/-])").findAll(t)
-        .map { it.groupValues[1] }.filter { it.any(Char::isDigit) }.distinct().toList() }.orEmpty()
-    return DocumentInfo(supplier,type,numbers.singleOrNull().orEmpty())
+    // Only suggest an unambiguous issuer from the letterhead, never the address block.
+    val company = Regex("""(?i)^(\p{L}[\p{L}\d &.'’/-]{1,75}?\s+(?:GmbH(?:\s*&\s*Co\.?\s*KG)?|Ges\.?m\.?b\.?H\.?|AG|KG|OG|e\.U\.?))(?=$|\s+[-–]\s+)""")
+    val header = t.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(14)
+        .takeWhile { !Regex("""(?i)^(?:Firma\b|Kunde\b|Rechnungsadresse|Lieferadresse|Rechnung\b|An\s+|Empfänger|Noodle\s*Fun\b)""").containsMatchIn(it) }
+        .mapNotNull { company.find(it)?.groupValues?.get(1) }
+        .filterNot { it.contains("Noodle Fun", ignoreCase = true) }
+        .distinctBy { it.lowercase(Locale.ROOT) }.singleOrNull()
+    val supplier = if (matches.isEmpty()) header.orEmpty()
+        else matches.first().takeIf { first -> matches.drop(1).all { first.contains(it,true) } }.orEmpty()
+
+    val invoice = Regex("""(?i)\bRechnung(?:\s+(?:I{1,3}|1{1,3}))?\s*(?:s?[-–]?\s*Nr\.?|snummer|:)""")
+    val delivery = Regex("""(?i)\bLieferschein\s*(?:Beleg\s*)?(?:[-–]?\s*Nr\.?|nummer|:)""")
+    val number = Regex("""^\s*[:#]?\s*([A-Z0-9][A-Z0-9/-]{1,39})(?![A-Z0-9/.-])""",RegexOption.IGNORE_CASE)
+    fun ids(label:Regex) = label.findAll(t).mapNotNull { match ->
+        number.find(t.substring(match.range.last+1).take(100))?.groupValues?.get(1)
+    }.filter { it.any(Char::isDigit) }.distinct().toList()
+    val rn = ids(invoice)
+    val ls = ids(delivery)
+    val hasInvoice = invoice.containsMatchIn(t) || Regex("""(?i)\bRechnung\b""").containsMatchIn(t)
+    val hasDelivery = delivery.containsMatchIn(t) || Regex("""(?i)\bLieferschein\b""").containsMatchIn(t)
+    val type = when {
+        rn.isNotEmpty() || (hasInvoice && !hasDelivery) -> "RN"
+        hasDelivery && !hasInvoice -> "LS"
+        else -> ""
+    }
+    val primary = when(type) {
+        "RN" -> rn.singleOrNull()
+        "LS" -> ls.singleOrNull()
+        else -> null
+    }.orEmpty()
+    return DocumentInfo(supplier,type,primary)
 }
 
 // Separate namespace for test drafts and jobs, never promoted to live transport.

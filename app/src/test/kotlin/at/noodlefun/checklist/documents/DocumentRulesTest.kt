@@ -5,6 +5,19 @@ import org.junit.Test
 import java.time.LocalDate
 
 class DocumentRulesTest {
+    @Test fun invoiceWithDeliveryReference() {
+        val text = "Beispiel Handel GmbH\nFirma Noodle Fun\nIhre Kd.Nr: 789\nRechnung II Nr. RE123456\nLieferschein Beleg-Nr.:\nLI654321"
+        assertEquals(DocumentInfo("Beispiel Handel GmbH","RN","RE123456"), recognizeDocument(text, emptyList()))
+        assertEquals("RE123456", recognizeDocument(text.replace("II Nr. ", "II\nNr.\n"), emptyList()).number)
+        assertEquals("", recognizeDocument(text + "\nRechnung II Nr. RE987654", emptyList()).number)
+        assertEquals("", recognizeDocument("Rechnungsadresse\nKunde Handel GmbH", emptyList()).supplier)
+    }
+    @Test fun numberedInvoiceWinsOverReferencedDelivery() {
+        val text = "Muster Handel KG\nRechnung II Nr.\nAB12345\nLieferschein-Nr. ZX98765"
+        assertEquals(DocumentInfo("Muster Handel KG","RN","AB12345"), recognizeDocument(text, emptyList()))
+        assertEquals("", recognizeDocument("Rechnung Nr.\nLieferschein-Nr. ZX98765", emptyList()).number)
+    }
+
     @Test fun testDraftNamespaceNeverUploads(){
         val real="a".repeat(64)
         assertEquals(real,scanOwner(real,false))

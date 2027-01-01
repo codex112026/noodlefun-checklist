@@ -41,6 +41,10 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
     var show by remember(owner){mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var status by remember(owner){mutableStateOf("")}
+    val templates=remember(owner){ScanTemplates(context,vm.store,owner)}
+    var issuer by remember(owner){mutableStateOf("")}
+    var reviewed by remember(owner){mutableStateOf(false)}
+    var scanNotice by remember(owner){mutableStateOf("")}
     var suggestion by remember(owner){mutableStateOf(DocumentInfo("","",""))}
     var supplier by remember(owner){mutableStateOf("")}
     var number by remember(owner){mutableStateOf("")}
@@ -61,7 +65,9 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
         queueStatus=if(waiting+uploaded>0)"${waiting} ausstehend · 待上传 / ${uploaded} gesendet · 已上传"+if(failed>0)" · ${failed} Fehler · 失败待重试" else "" else ""
     }
     val latestOwner by rememberUpdatedState(owner)
-    fun review(result:DocumentInfo=DocumentInfo("","","")){
+    fun review(result:DocumentInfo=DocumentInfo("","",""), notice:String=""){
+        reviewed=true
+        scanNotice=notice
         suggestion=result
         supplier=d["supplier"].ifBlank{result.supplier}
         number=d["docnr"].ifBlank{result.number}
@@ -69,6 +75,7 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
         error="";show=true
     }
     fun storeScan(uri:android.net.Uri,first:android.net.Uri?,originalOwner:String){
+        issuer=""
         busy=true
         scope.launch{
             try{
@@ -93,7 +100,7 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
                         }
                     }
                 }}.getOrNull()
-                if(image==null){bitmap?.recycle();review();return@launch}
+                if(image==null){bitmap?.recycle();review(notice="Bild nicht lesbar · 无法读取首页，请手动填写");return@launch}
                 val recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                 val recognized=suspendCancellableCoroutine<String?>{cont->
                     recognizer.process(image).addOnCompleteListener{task->
@@ -103,9 +110,17 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
                         if(cont.isActive)cont.resume(text)
                     }
                 }
-                if(latestOwner==originalOwner)review(recognized?.let{recognizeDocument(it,suppliers)}?:DocumentInfo("","",""))
+                if(latestOwner==originalOwner){
+                    if(recognized.isNullOrBlank()) review(notice="OCR ohne Text · OCR 未读到文字，请手动填写")
+                    else {
+                        val base=recognizeDocument(recognized,suppliers)
+                        issuer=if(testScan) "" else issuerKey(recognized)
+                        val result=runCatching { templates.suggest(recognized,issuer,base) }.getOrDefault(base)
+                        review(result, if(result.valid) "" else "Text erkannt, Angaben unklar · 已读到文字，字段不完整或有冲突，请核对")
+                    }
+                }
             }catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(e:Exception){if(queue.pendingDraft(originalOwner)!=null && latestOwner==originalOwner){pending=true;status="OCR nicht verfügbar · OCR 不可用，可手动填写";review()}else status="Scan konnte nicht gespeichert werden · 扫描未保存，请重试"}
+            catch(e:Exception){if(queue.pendingDraft(originalOwner)!=null && latestOwner==originalOwner){pending=true;status="OCR nicht verfügbar · OCR 不可用，可手动填写";review(notice=status)}else status="Scan konnte nicht gespeichert werden · 扫描未保存，请重试"}
             finally{busy=false}
         }
     }
@@ -129,7 +144,7 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
     }
     HeaderCard(title="Beleg scannen · 单据扫描",icon=Li.ClipboardList,ghost=Li.PackageOpen){
         if(pending){
-            NfButton(onClick={review()},enabled=!busy&&canScan,modifier=Modifier.fillMaxWidth()){Text("Scan prüfen · 核对已扫描单据")}
+            NfButton(onClick={if(reviewed)show=true else review()},enabled=!busy&&canScan,modifier=Modifier.fillMaxWidth()){Text("Scan prüfen · 核对已扫描单据")}
             NfTextButton(onClick={discard=true},enabled=!busy){Text("Scan verwerfen · 丢弃扫描草稿")}
             // Keep the PDF available if the user dismisses the review.
         }else{
@@ -189,12 +204,13 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
         }){Text("Bestätigen · 确认")}},dismissButton={NfTextButton(onClick={recoverId=null}){Text("Abbrechen · 取消")}})}
     if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("Scanentwurf löschen? · 删除扫描草稿？")},
         text={Text("Gespeicherte PDFs bleiben erhalten. · 已保存的 PDF 不受影响。")},
-        confirmButton={NfTextButton(onClick={queue.discardDraft(owner);pending=false;discard=false;status=""}){Text("Löschen · 删除")}},
+        confirmButton={NfTextButton(onClick={queue.discardDraft(owner);reviewed=false;pending=false;discard=false;status=""}){Text("Löschen · 删除")}},
         dismissButton={NfTextButton(onClick={discard=false}){Text("Abbrechen · 取消")}})
     if(show)AlertDialog(
         onDismissRequest={if(!busy)show=false},
         title={Text("Beleg prüfen · 单据信息核对")},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(scanNotice.isNotBlank())Text(scanNotice)
             if(listOf(suggestion.supplier to supplier,suggestion.number to number,suggestion.type to type).any{(a,b)->a.isNotBlank()&&b.isNotBlank()&&!a.equals(b,true)})
                 Text("OCR weicht ab · OCR 与当前填写不同：${suggestion.supplier} ${suggestion.type} ${suggestion.number}")
             OutlinedTextField(value=supplier,onValueChange={supplier=it},label={Text("Lieferant · 供应商")},singleLine=true)
@@ -210,6 +226,7 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
             val info=DocumentInfo(supplier.trim(),type,number.trim())
             if(!info.valid){error="Bitte alle Belegdaten ergänzen · 请补全信息";return@NfButton}
             val confirmedOwner=owner
+            val confirmedIssuer=issuer
             busy=true
             scope.launch{
                 try{
@@ -217,7 +234,10 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
                     val job=withContext(Dispatchers.IO){
                         queue.finalize(confirmedOwner,info,cfg,confirmedOwner==latestOwner && vm.store.syncConfigured&&!vm.store.permissionTestMode&&!vm.store.pendingTestQuarantineAck)
                     }
-                    if(latestOwner==confirmedOwner){d["supplier"]=info.supplier;d["docnr"]=info.number;d["docType"]=info.type;pending=false;show=false}
+                    if(latestOwner==confirmedOwner){d["supplier"]=info.supplier;d["docnr"]=info.number;d["docType"]=info.type;reviewed=false;pending=false;show=false}
+                    if(!testScan && latestOwner==confirmedOwner && confirmedIssuer.isNotBlank()){
+                        runCatching { templates.confirmed(confirmedIssuer,info) }
+                    }
                     lastPdf=android.net.Uri.parse(job.getString("uri"))
                     updateQueue()
                     status=if(job.optBoolean("eligible"))"PDF gespeichert · 已保存，等待自动上传" else "PDF lokal gespeichert · 仅本地保存"
