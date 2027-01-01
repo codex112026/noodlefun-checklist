@@ -1,0 +1,32 @@
+# EXAMPLE ONLY. Not installed or included in the Docker service automatically.
+# Confirm the address, free port, LAN ACL, actual HomeDrop port and fullchain before use.
+server {
+    listen 192.168.100.1:9443 ssl;
+    server_name drop-lan.lotus-vienna.com;
+    ssl_certificate /REPLACE/WITH/TRUSTED/fullchain.pem;
+    ssl_certificate_key /REPLACE/WITH/PRIVATE/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    # Restrict the listener at the firewall to the actual authorized LAN.
+    # This ACL is illustrative; replace with the verified authorized subnet.
+    allow 192.168.100.0/24;
+    deny all;
+    access_log off;
+    # Do not let a request path containing private retrieval information enter ordinary logs.
+    error_log /dev/null crit;
+    client_max_body_size 128m; # Set to cover the configured chunk size; retain HomeDrop quotas.
+    location / {
+        proxy_pass http://127.0.0.1:8789;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 180s;
+        proxy_send_timeout 180s;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header Forwarded "";
+        proxy_set_header Connection "";
+    }
+}

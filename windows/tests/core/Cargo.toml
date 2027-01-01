@@ -1,0 +1,12 @@
+[package]
+name = "homedrop-native-core-checkpoint-tests"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+serde = {version="1",features=["derive"]}
+serde_json="1"
+sha2="0.10"
+rusqlite={version="0.32",features=["bundled"]}
+ureq={version="2",features=["json"]}
+zip={version="0.6",default-features=false,features=["deflate"]}
+walkdir="2"

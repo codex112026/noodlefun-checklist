@@ -1,0 +1,10 @@
+#[path="../../../src-tauri/src/sender.rs"] mod sender;
+#[path="../../../src-tauri/src/history.rs"] mod history;
+#[path="../../../src-tauri/src/history_db.rs"] mod history_db;
+static IDENTITY_COMMIT:std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[path="../../../src-tauri/src/net.rs"] mod net;
+#[path="../../../src-tauri/src/receiver.rs"] mod receiver;
+#[path="../../../src-tauri/src/archive.rs"] mod archive;
+#[path="../../../src-tauri/src/safety.rs"] mod safety;
+#[path="../../../src-tauri/src/delivery.rs"] mod delivery;
+mod live;

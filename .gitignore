@@ -1,9 +1,46 @@
-*.iml
-.gradle/
-.idea/
-build/
-local.properties
-captures/
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
 *.jks
 *.keystore
+*.pem
+*.p12
+
+# Runtime data
+data/
+logs/
+
+# Node / frontend
+node_modules/
 dist/
+
+# Rust / Tauri
+target/
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Isolated packaging and local-only signer inputs
+/out/
+*.key
+*.key.pub
+*.pfx
+*.pkcs12
+*.mobileprovision
+__pycache__/
+*.pyc
+/tools/ci/versions.lock
+.kotlin/
+
+/windows/src-tauri/gen/
+/windows/tests/core/target/
+/local-products/

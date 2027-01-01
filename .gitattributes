@@ -1,0 +1,7 @@
+# Keep the signed inputs and digest-pinned ledger byte-stable on Windows.
+android/** -text
+windows/** -text
+server/** -text
+tools/ci/** -text
+deploy/** -text
+.github/workflows/** -text

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><link rel="icon" href="/logo-r4.svg" type="image/svg+xml"><title>设备恢复 · HomeDrop</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1524;color:#e8f0fa;margin:0;font:16px/1.6 system-ui,sans-serif}
+main{width:min(94%,510px);margin:7vh auto;background:#13243a;border:1px solid #293d56;border-radius:16px;padding:20px;overflow-wrap:anywhere}
+h1{font-size:22px;margin-top:0}textarea{width:100%;padding:12px;background:#0b1524;color:#c9e6ff;border:1px solid #36506d;border-radius:8px;font:16px/1.5 monospace;word-break:break-all;resize:vertical;user-select:all}
+button,a{display:block;width:100%;text-align:center;min-height:44px;padding:10px;font:inherit;color:#fff;border-radius:9px}
+button{border:1px solid #438ee5;background:#1769c6;margin-top:12px}a{color:#9dcaff}#result{color:#65dfb8}small{color:#f4d18c}
+</style></head>
+<body><main><h1><img src="/logo-r4.svg" alt="" width="29" height="29" style="vertical-align:middle;margin-right:8px">设备凭证已轮换</h1>
+<p>{{.ID}} · 原设备身份保留，旧凭证已失效。</p>
+<label for="credential">新设备凭证</label>
+<textarea id="credential" readonly rows="4" autocomplete="off" spellcheck="false">{{.Credential}}</textarea>
+<button id="copy">复制凭证</button><p id="result" role="status">请在客户端「身份恢复」中通过 HTTPS 导入。</p>
+<small>仅显示一次。请勿截图、分享或同步剪贴板，导入后请清空剪贴板。</small>
+<a href="/admin#devices">返回设备管理</a></main>
+<script nonce="{{.Nonce}}">
+const field=document.getElementById('credential'),button=document.getElementById('copy'),result=document.getElementById('result');
+function selectAll(){field.focus();field.select();field.setSelectionRange(0,field.value.length)}
+field.addEventListener('click',selectAll);
+button.onclick=async()=>{
+ if(!field.value)return;
+ try{await navigator.clipboard.writeText(field.value);result.textContent='已复制，请立即在客户端导入。'}
+ catch{selectAll();result.textContent='已选中全部凭证，请长按并选择「复制」。'}
+};
+addEventListener('pagehide',()=>{field.value='';field.defaultValue='';button.disabled=true;result.textContent='凭证已隐藏。'});
+</script></body></html>

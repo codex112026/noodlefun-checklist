@@ -1,0 +1,34 @@
+services:
+  homedrop-server:
+    image: "${HOMEDROP_IMAGE:?Set a verified GHCR image reference for manual deployment}"
+    pull_policy: missing
+    container_name: homedrop-server-alpha02
+    restart: unless-stopped
+    init: true
+    ports: ["8789:8788"]
+    environment:
+      TZ: Europe/Vienna
+      HOMEDROP_LISTEN: ":8788"
+      HOMEDROP_DATA_DIR: /app/data
+      # --- 0.4: limits and admin console ---------------------------------------------
+      HOMEDROP_REQUIRE_DEVICE_APPROVAL: "${HOMEDROP_REQUIRE_DEVICE_APPROVAL:-true}"
+      HOMEDROP_ADMIN_USER: "${HOMEDROP_ADMIN_USER:-admin}"
+      HOMEDROP_ADMIN_PASSWORD: "${HOMEDROP_ADMIN_PASSWORD:-}"
+      HOMEDROP_MAX_STORAGE_GB: "${HOMEDROP_MAX_STORAGE_GB:-20}"
+      HOMEDROP_PENDING_TTL_DAYS: "${HOMEDROP_PENDING_TTL_DAYS:-14}"
+      HOMEDROP_RECORD_RETENTION_DAYS: "${HOMEDROP_RECORD_RETENTION_DAYS:-30}"
+      HOMEDROP_PICKUP_AFTER_DOWNLOAD_HOURS: "${HOMEDROP_PICKUP_AFTER_DOWNLOAD_HOURS:-24}"
+      HOMEDROP_PICKUP_TTL_HOURS: "${HOMEDROP_PICKUP_TTL_HOURS:-24}"
+      HOMEDROP_LAN_URL: "${HOMEDROP_LAN_URL:-}"
+      # --- 0.5: self-update (see docs/UPDATES.md) ---------------------------------------
+      HOMEDROP_GITHUB_REPO: "${HOMEDROP_GITHUB_REPO:-lotusVienna/lotus-homedrop}"
+      HOMEDROP_GITHUB_TOKEN: "${HOMEDROP_GITHUB_TOKEN:-}"
+      HOMEDROP_CHUNK_SIZE_MB: "${HOMEDROP_CHUNK_SIZE_MB:-8}"
+      HOMEDROP_BACKUP_PUBLIC_KEY: "/app/keys/backup-public.pem"
+      HOMEDROP_TRUSTED_PROXIES: "${HOMEDROP_TRUSTED_PROXIES:-}"
+      HOMEDROP_CLIENT_IP_HEADER: "${HOMEDROP_CLIENT_IP_HEADER:-}"
+      HOMEDROP_ANDROID_SIGNER_SHA256: "${HOMEDROP_ANDROID_SIGNER_SHA256:-}"
+    volumes:
+      - ./data:/app/data
+      - ./keys:/app/keys:ro
+    security_opt: ["no-new-privileges:true"]

@@ -1,0 +1,49 @@
+package main
+
+import (
+ "net/http"
+ "net/url"
+ "strings"
+ "testing"
+)
+
+func TestInitializationIdentityContract(t *testing.T) {
+ s,h:=testServer(t)
+ t.Setenv("HOMEDROP_REQUIRE_DEVICE_APPROVAL","true")
+ s.cfg.AdminUser="a";s.cfg.AdminPassword=randomHex(12)
+ reg:=func(name string)(string,string){
+  rec:=call(h,"POST","/api/v1/devices/register","",[]byte(`{"name":"`+name+`","platform":"android"}`))
+  if rec.Code!=201 {t.Fatalf("register status %d",rec.Code)}
+  data:=decode(t,rec)
+  if data["pendingApproval"]!=true {t.Fatal("not pending")}
+  return data["token"].(string),data["deviceId"].(string)
+ }
+ verify:=func(token,id string,pending bool){
+  rec:=call(h,"GET","/api/v1/devices/me",token,nil)
+  if rec.Code!=200 {t.Fatalf("identity status %d",rec.Code)}
+  data:=decode(t,rec)
+  if data["deviceId"]!=id || (data["pendingApproval"]==true)!=pending {t.Fatal("incorrect identity state")}
+ }
+ session:=s.newSessionValue()
+ act:=func(path,id,decision,want string) {
+  v:=url.Values{"device":{id},"csrf":{s.csrfFor(session)},"decision":{decision},"confirm":{"yes"}}
+  rec:=call(h,"POST",baseURL+"/admin/devices/"+path,"",[]byte(v.Encode()),"Content-Type","application/x-www-form-urlencoded","Cookie",adminCookie+"="+session)
+  if rec.Code!=http.StatusSeeOther||!strings.Contains(rec.Header().Get("Location"),want) {t.Fatalf("admin %s status %d",path,rec.Code)}
+ }
+ denied:=func(token string)string{
+  rec:=call(h,"GET","/api/v1/devices/me",token,nil)
+  if rec.Code!=401||decode(t,rec)["error"]!="unauthorized" {t.Fatal("incorrect denial response")}
+  return rec.Body.String()
+ }
+ a,id:=reg("InitRejection")
+ verify(a,id,true)
+ act("approval",id,"reject","rejected")
+ rejection:=denied(a)
+ b,id2:=reg("InitApproval")
+ verify(b,id2,true)
+ act("approval",id2,"approve","approved")
+ verify(b,id2,false)
+ act("revoke",id2,"","revoked")
+ if denied(b)!=rejection {t.Fatal("denial responses differ")}
+ t.Log("PASS pending -> reject; pending -> approved -> revoke; stable ID; rejection and revocation identical 401")
+}

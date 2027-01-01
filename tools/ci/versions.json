@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "server": "0.6.0-alpha.14",
+  "windows": "0.5.0-alpha.13",
+  "windowsUpdaterPublicKeySha256": "a2ce3823b53319f532811b4d98bff5f5fab3db6434d2933335b351749d9c7a32",
+  "android": {
+    "applicationId": "com.lotus.homedrop",
+    "trustedSignerSha256": "124edbc03506f0585e4250968c890264cb72ce031f5b3ab61e8a823c8854e738",
+    "highestPriorCode": 1032,
+    "releases": [
+      {
+        "versionName": "0.5.0-alpha.1",
+        "versionCode": 1033,
+        "sourceSha256": "04bbfbaefaa57e2d6607f2cbc80ba32368dda5f4e0e5dd280a51f6815731602a"
+      },
+      {
+        "versionName": "0.5.0-alpha.2",
+        "versionCode": 1034,
+        "sourceSha256": "0ff5a415802bccd88eb0ea409ea9f19482acd7bd34f994876ed73473c075073f"
+      },
+      {
+        "versionName": "0.5.0-alpha.3",
+        "versionCode": 1035,
+        "sourceSha256": "072d2bec7fb9d1fe021b10c0b546225cd3822ac4f1faaf7357247d854469a86a"
+      },
+      {
+        "versionName": "0.5.0-alpha.4",
+        "versionCode": 1036,
+        "sourceSha256": "cc499273463ffbb4d10643166940afae56d200c1fc9d40680593a859b795b890"
+      },
+      {
+        "versionName": "0.5.0-alpha.5",
+        "versionCode": 1037,
+        "sourceSha256": "3b3c79047482592d221d836c1e2b8601fcde9d770e6cfbf4c7d8bc88dcc24ec8"
+      },
+      {
+        "versionName": "0.5.0-alpha.6",
+        "versionCode": 1038,
+        "sourceSha256": "97639df7e7c0422512b6df1bb7c5698ddf54901966b3a6a003b387eececb6112"
+      },
+      {
+        "versionName": "0.5.0-alpha.7",
+        "versionCode": 1039,
+        "sourceSha256": "702c8a40cb28849eae15b2aa4bc3f4d42d6e0471e76ca75e3dc043d5b1074559"
+      },
+      {
+        "versionName": "0.5.0-alpha.8",
+        "versionCode": 1040,
+        "sourceSha256": "1017900863e3917b8189ee0042cdbc5158560e737c0ddebfcaa2e7c9bcddc67d"
+      },
+      {
+        "versionName": "0.5.0-alpha.9",
+        "versionCode": 1041,
+        "sourceSha256": "7b5ab01f7bcb940c0ae1fde9ed8ca0c4ccf805facec61f9aee5425cb50a8780e"
+      },
+      {
+        "versionName": "0.5.0-alpha.10",
+        "versionCode": 1042,
+        "sourceSha256": "6b092f8268869fbc39960bb95deb044cffcbd669fad343bfe0be23e3829e4d59"
+      },
+      {
+        "versionName": "0.5.0-alpha.11",
+        "versionCode": 1043,
+        "sourceSha256": "dabf4fdf94ffb16346b4f733d36e062d9a1f5b4b32d6123546d3677b5367e7a2"
+      },
+      {
+        "versionName": "0.5.0-alpha.12",
+        "versionCode": 1044,
+        "sourceSha256": "217c06c8e159235b729c684d33a8e97ca3d03dc2e1b4acdb558a85c7cb548f22"
+      },
+      {
+        "versionName": "0.5.0-alpha.13",
+        "versionCode": 1045,
+        "sourceSha256": "d5a988fb41350d9838468bbd6cec47e14164728805044665aab0a700121994c8"
+      },
+      {
+        "versionName": "0.5.0-alpha.14",
+        "versionCode": 1046,
+        "sourceSha256": "49e1ff68d7424c751a395926359d8b4e066593569bbdfa484923982e56541d2f"
+      },
+      {
+        "versionName": "0.5.0-alpha.15",
+        "versionCode": 1047,
+        "sourceSha256": "85b60f85732284f736bdf74787e47d8e95281794f0bd374e2db6fa7752e8dcad"
+      },
+      {
+        "versionName": "0.5.0-alpha.16",
+        "versionCode": 1048,
+        "sourceSha256": "9cd7977050a74af44f7ef1b81f159b21d8db2c770c992188b5a08592180beff6"
+      }
+    ]
+  },
+  "androidVersion": "0.5.0-alpha.16"
+}

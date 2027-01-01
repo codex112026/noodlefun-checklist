@@ -1,0 +1,287 @@
+{
+  "frozenClients": {
+    "local": {
+      "android/README.md": "8cda536689edc9501174e4b0c7c41001707980f42e8cc4e68b5a309f3ea6347d",
+      "android/app/build.gradle.kts": "6379e42155f00657d348ff4da154035dc67ddf171e8eb1ece4645d30c86b6e6e",
+      "android/app/src/main/AndroidManifest.xml": "7b7d43173dced6930237d506b2601cdbe5ae9543b14a6741620c54680e2c9628",
+      "android/app/src/main/java/com/lotus/homedrop/BootReceiver.kt": "5a5c1e71449813227d45a7948a285f2779c158dc52db89852b23ebb6cedbb08c",
+      "android/app/src/main/java/com/lotus/homedrop/FolderOpener.kt": "79dc6468dcaceb0a51a26cb9d2c29006af5480543ed8ba3f05a9107da686ea0d",
+      "android/app/src/main/java/com/lotus/homedrop/HeartbeatClient.kt": "a6af7ae7a9341c6ac819f3173c5ebdffc7fc51f5d789cd40f33d284c2c580f98",
+      "android/app/src/main/java/com/lotus/homedrop/HomeDropState.kt": "f227f83ba84338e0c3ad07c473d16ce14ed92f23d494d34f555e33a4bb50cd75",
+      "android/app/src/main/java/com/lotus/homedrop/MainActivity.kt": "2d32d92cb45776d7cb547938eae9f7e9fd40c48eaadab2f78fcab430b8865ab8",
+      "android/app/src/main/java/com/lotus/homedrop/Notifier.kt": "72149fed2d708aa57a718c9ef44aa09521816ef8ef0f0ad30da9284265969608",
+      "android/app/src/main/java/com/lotus/homedrop/ReceiveEngine.kt": "16b324f40b0ef2f7cc1d9debee128b92dac28de057c0fa332cfacc0f9dd2b7bb",
+      "android/app/src/main/java/com/lotus/homedrop/ReceiveMode.kt": "f452ad3e6dea678bbb392c42730b225b51bedc56f1a824087dfeed7d9b2d280c",
+      "android/app/src/main/java/com/lotus/homedrop/ReceiveService.kt": "abeb87c3da21d941db5361acf8b5b1c6ba5718c840903cf1ad5de2bba495dd72",
+      "android/app/src/main/java/com/lotus/homedrop/Screens.kt": "443f51735a8b1e8596db7c38ac1ffb02d1063cdb170f25d57a5a06a4ad036e59",
+      "android/app/src/main/java/com/lotus/homedrop/ServerResolver.kt": "a3fa194dfe0d5fabfd4c268db5f8bb5b1336da7a05905a0a9bfda97cc50541b0",
+      "android/app/src/main/java/com/lotus/homedrop/ShareShortcut.kt": "788a0c7858107bb624dc2ae639eb4209b58bf1270447484411ecd927e04f32f6",
+      "android/app/src/main/java/com/lotus/homedrop/Store.kt": "f43fa79d67716e0b47aedf4f481cd60075a53e53c57a34d76a4de688192ceb7b",
+      "android/app/src/main/java/com/lotus/homedrop/UpdateManager.kt": "f63e66fc52946b270e4084ec3e56f8cea68e0fddfb6f597e7617094d66f074d1",
+      "android/app/src/main/java/com/lotus/homedrop/Uploader.kt": "505df627104090380a79db7980b8f07c8fb8a54ebca3c8db727b5feb1f866557",
+      "android/app/src/main/res/drawable/ic_launcher_background.xml": "a1091fffdc0b8d2c4017705ead7ec534679a0302152ecc8cb66ecdfb14a13dbf",
+      "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": "7de0107b4bcfb9ea8952d8796a3cae2f985da4e7d07db07fcb594bd69deecc33",
+      "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml": "7de0107b4bcfb9ea8952d8796a3cae2f985da4e7d07db07fcb594bd69deecc33",
+      "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": "05c420cc7778f7dd68bf9f085b1690bc1720bb17250713ea51f88315485fdeee",
+      "android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png": "b34277d66b0f453851a1669af1e1fd25732394f6ea1f10419c77b3d989b8d7f9",
+      "android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png": "5346d3b341a67da2bbfae0578e31324729eec0443ef57b16f9aed49f8d1dbb20",
+      "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": "cca4d501293005ac2bf48a8e91b0910c20cca5490053bc7c4e6420e24c5c179a",
+      "android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png": "cc99b870f2d4f3dc7b17941f2c24ef5936ec29937d7a40bc1a4017ef96a35ae2",
+      "android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png": "706ad70daf52c172991856fa0fe66f89e9f68648ac332e82ad891445c15adf04",
+      "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": "9cc4b5988cefb153c7fde0d3afcb7e2f8ccf278847a8f3d83a73d3172791f302",
+      "android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png": "ace2fae68908ab566768c6bfa0dfecc591b190cd4c23a5165d691d01c9fb642e",
+      "android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png": "e5ff9c9536eee492ca5a732cd7534bb1bc172700b765294cf28b6c3343c5fa3d",
+      "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": "e7c5e18e3bd16434a8f9de149a53429281884a2feeb175de637a83ff8a56019d",
+      "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png": "2a98df9a2e57a33b1fc274889ac4825354f9538afd5e7e3b9f68c05aea2ce019",
+      "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png": "4c797b75a91e6af90c7d2c5879f642d2c414556f8a608cf73a768ae49740f660",
+      "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": "e056fede8713a83e3433c3005a410a9437d1ef259a3589a0b0bf484ba863e453",
+      "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png": "3f2010ccefb76cff72aad992684d4dedd6e362b19cccffc2e09cf5693adea090",
+      "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png": "27d197775e9bc82c4b98228c629f4492e169e50d7eefdfd978748443825859d2",
+      "android/app/src/main/res/xml/data_extraction_rules.xml": "a1c94a8adff23e533271b3c22a212bd0e9127238d52d5766f25b3b200a77cd6c",
+      "android/app/src/main/res/xml/shortcuts.xml": "4aff8b9c48e1d3b9303ddc45695085f2996301aece71b3ede3d7f8703900dcaa",
+      "android/build.gradle.kts": "61cd8e15a65a3ded440013250aa5c2bbc875158d0cf2db2e8fc5185ec3c69105",
+      "android/gradle.properties": "d5f372c6d46ad7c8d33f714bfae564eb5e1d73a159c495df9bc782b33e3567c2",
+      "android/settings.gradle.kts": "6b28a7d8d42cb5bc951c6304b6c96afc16853481875c37b206cdfb7a4cbd7f96",
+      "windows/README.md": "5e5216671de400b5b70e8b6d722d07c4a1be47d3edff15a8d564b4241d3acac1",
+      "windows/index.html": "3503d79ae46f5febbb5ae8a1fb755c63586bf4465ae25580f7d9c9e24267ef3b",
+      "windows/package.json": "cee0a3f81a8b73cda905cf5a94c4a81908ba8ad8946065f6b1b33eab7762abdd",
+      "windows/public/quick-drop.html": "15980dc6788998851a284a1d85ed1afc4dc24e843d1a2d166428c97336244c24",
+      "windows/src-tauri/Cargo.toml": "48dd94b1501d2f7849f8ce66b0d697efafbe45ab1185701e2f5a76686972791e",
+      "windows/src-tauri/build.rs": "8af41c0062014fc594e4bb9899e60ee9930ab57d4cf0c73041ff557d6ec736e6",
+      "windows/src-tauri/capabilities/default.json": "5337cc1debfcd80dc2c14ce0ab2438cb162835c167d365d9aba86d2432cd579f",
+      "windows/src-tauri/icons/icon.ico": "2b8b33dc627e05a11bfaf5f69304610b823d44c4eb55cc8b5a38a21b053736fa",
+      "windows/src-tauri/icons/icon.png": "79aad34e6972685a6de14033f9f0a290a6525ce05364d77ec2b73be5d5bd4c9e",
+      "windows/src-tauri/src/history.rs": "7acf559ccba3192625e6b36dbe4f82906368f037bac30fa169b8eceeaabea707",
+      "windows/src-tauri/src/history_db.rs": "65c71cf0c6edf2587635a6b2af8826853f8c423e2ea42aeeef1ee43b836477e2",
+      "windows/src-tauri/src/main.rs": "9a01ff0e44f449df58e342777a80f7899cce60c0decfbafc8c6ddbe8f686a0bc",
+      "windows/src-tauri/src/net.rs": "174165665d14c362ab7c512e9ad286f15b65aa10dd5b597872d388bf9de0bbab",
+      "windows/src-tauri/src/receiver.rs": "358ea454a9b3f4e2d50093ccf774caff1f63e0f69b37bfea9fb1335b2c87c66a",
+      "windows/src-tauri/src/sender.rs": "0c6fcd6aecdd3c2eea3f7396ed4db6283612c825a357b8c35e012e9c6b99195a",
+      "windows/src-tauri/src/shellmenu.rs": "b3f0ed524d9812497e5a1f5f66624760525a55ac3b97c6d663bd2f548e5dbdd0",
+      "windows/src-tauri/tauri.conf.json": "62eef475a1277d2f3cdb0e077d4c790e68947a8b66be83088115bef139d56fca",
+      "windows/src/App.tsx": "fc86f62f64066104af40958d0d25b5914c81fbcda40a6dc5e7059917ee2f343c",
+      "windows/src/main.tsx": "2b6a9db3afade0368685414bebed9da061cbecfaed13e1a7a025854ed0630a07",
+      "windows/src/style.css": "5c62c9f8d2488775e939693f99b95233c19501dafa08baeac506e3e2d7ce45a1",
+      "windows/tsconfig.json": "6ebf754e64f12a8f2c76db914232c378fcce7686b9f4055ca268411e4d81aaa9",
+      "windows/vite.config.ts": "b67af75dca4589c71d5be7162dea786b0ff5209467eec0f35956393155e726fb"
+    },
+    "main": {
+      "android/README.md": "8cda536689edc9501174e4b0c7c41001707980f42e8cc4e68b5a309f3ea6347d",
+      "android/app/build.gradle.kts": "08ca58a0640222789d9fad606eb8d4c11cf24f1138e4837260ef5fbc3c66b1f9",
+      "android/app/src/main/AndroidManifest.xml": "7b7d43173dced6930237d506b2601cdbe5ae9543b14a6741620c54680e2c9628",
+      "android/app/src/main/java/com/lotus/homedrop/BootReceiver.kt": "5a5c1e71449813227d45a7948a285f2779c158dc52db89852b23ebb6cedbb08c",
+      "android/app/src/main/java/com/lotus/homedrop/FolderOpener.kt": "79dc6468dcaceb0a51a26cb9d2c29006af5480543ed8ba3f05a9107da686ea0d",
+      "android/app/src/main/java/com/lotus/homedrop/HeartbeatClient.kt": "649129795de33662302be989a9b28823fe3ba73169a9fa0dad469d50c52e3b6c",
+      "android/app/src/main/java/com/lotus/homedrop/HomeDropState.kt": "25c83120a3cce9616caae5a693a89ca9d5fb4726ec9155284528c70be4a655f7",
+      "android/app/src/main/java/com/lotus/homedrop/MainActivity.kt": "2d32d92cb45776d7cb547938eae9f7e9fd40c48eaadab2f78fcab430b8865ab8",
+      "android/app/src/main/java/com/lotus/homedrop/Notifier.kt": "72149fed2d708aa57a718c9ef44aa09521816ef8ef0f0ad30da9284265969608",
+      "android/app/src/main/java/com/lotus/homedrop/ReceiveEngine.kt": "51b4c7c7e186f5f44fb8683b68db4e77be2b1c08c6664e5c4678fa00f4ff72da",
+      "android/app/src/main/java/com/lotus/homedrop/ReceiveMode.kt": "f452ad3e6dea678bbb392c42730b225b51bedc56f1a824087dfeed7d9b2d280c",
+      "android/app/src/main/java/com/lotus/homedrop/ReceiveService.kt": "abeb87c3da21d941db5361acf8b5b1c6ba5718c840903cf1ad5de2bba495dd72",
+      "android/app/src/main/java/com/lotus/homedrop/Screens.kt": "0203e1d5f5f71dbafd8d4d6c44ebd1659ef0a9794035572d5de3744e0cbbf7a1",
+      "android/app/src/main/java/com/lotus/homedrop/ServerResolver.kt": "a3fa194dfe0d5fabfd4c268db5f8bb5b1336da7a05905a0a9bfda97cc50541b0",
+      "android/app/src/main/java/com/lotus/homedrop/ShareShortcut.kt": "788a0c7858107bb624dc2ae639eb4209b58bf1270447484411ecd927e04f32f6",
+      "android/app/src/main/java/com/lotus/homedrop/Store.kt": "f43fa79d67716e0b47aedf4f481cd60075a53e53c57a34d76a4de688192ceb7b",
+      "android/app/src/main/java/com/lotus/homedrop/UpdateManager.kt": "f63e66fc52946b270e4084ec3e56f8cea68e0fddfb6f597e7617094d66f074d1",
+      "android/app/src/main/java/com/lotus/homedrop/Uploader.kt": "14d98710bd8ec4fb39b94b7c3896243868dd34474d6e927fb265fb1e68d84ca7",
+      "android/app/src/main/res/drawable/ic_launcher_background.xml": "a1091fffdc0b8d2c4017705ead7ec534679a0302152ecc8cb66ecdfb14a13dbf",
+      "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": "7de0107b4bcfb9ea8952d8796a3cae2f985da4e7d07db07fcb594bd69deecc33",
+      "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml": "7de0107b4bcfb9ea8952d8796a3cae2f985da4e7d07db07fcb594bd69deecc33",
+      "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": "05c420cc7778f7dd68bf9f085b1690bc1720bb17250713ea51f88315485fdeee",
+      "android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png": "b34277d66b0f453851a1669af1e1fd25732394f6ea1f10419c77b3d989b8d7f9",
+      "android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png": "5346d3b341a67da2bbfae0578e31324729eec0443ef57b16f9aed49f8d1dbb20",
+      "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": "cca4d501293005ac2bf48a8e91b0910c20cca5490053bc7c4e6420e24c5c179a",
+      "android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png": "cc99b870f2d4f3dc7b17941f2c24ef5936ec29937d7a40bc1a4017ef96a35ae2",
+      "android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png": "706ad70daf52c172991856fa0fe66f89e9f68648ac332e82ad891445c15adf04",
+      "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": "9cc4b5988cefb153c7fde0d3afcb7e2f8ccf278847a8f3d83a73d3172791f302",
+      "android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png": "ace2fae68908ab566768c6bfa0dfecc591b190cd4c23a5165d691d01c9fb642e",
+      "android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png": "e5ff9c9536eee492ca5a732cd7534bb1bc172700b765294cf28b6c3343c5fa3d",
+      "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": "e7c5e18e3bd16434a8f9de149a53429281884a2feeb175de637a83ff8a56019d",
+      "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png": "2a98df9a2e57a33b1fc274889ac4825354f9538afd5e7e3b9f68c05aea2ce019",
+      "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png": "4c797b75a91e6af90c7d2c5879f642d2c414556f8a608cf73a768ae49740f660",
+      "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": "e056fede8713a83e3433c3005a410a9437d1ef259a3589a0b0bf484ba863e453",
+      "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png": "3f2010ccefb76cff72aad992684d4dedd6e362b19cccffc2e09cf5693adea090",
+      "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png": "27d197775e9bc82c4b98228c629f4492e169e50d7eefdfd978748443825859d2",
+      "android/app/src/main/res/xml/data_extraction_rules.xml": "a1c94a8adff23e533271b3c22a212bd0e9127238d52d5766f25b3b200a77cd6c",
+      "android/app/src/main/res/xml/shortcuts.xml": "4aff8b9c48e1d3b9303ddc45695085f2996301aece71b3ede3d7f8703900dcaa",
+      "android/build.gradle.kts": "61cd8e15a65a3ded440013250aa5c2bbc875158d0cf2db2e8fc5185ec3c69105",
+      "android/gradle.properties": "d5f372c6d46ad7c8d33f714bfae564eb5e1d73a159c495df9bc782b33e3567c2",
+      "android/settings.gradle.kts": "6b28a7d8d42cb5bc951c6304b6c96afc16853481875c37b206cdfb7a4cbd7f96",
+      "windows/README.md": "5e5216671de400b5b70e8b6d722d07c4a1be47d3edff15a8d564b4241d3acac1",
+      "windows/index.html": "3503d79ae46f5febbb5ae8a1fb755c63586bf4465ae25580f7d9c9e24267ef3b",
+      "windows/package.json": "6fc44a7900120ada31ada5712f6b17f39c086082519ec33cbd478db5631dd81b",
+      "windows/src-tauri/Cargo.toml": "d5cd014affc688a7a87fbd9323a262d53bf805a476cc6ee516941910ea83ef7f",
+      "windows/src-tauri/build.rs": "8af41c0062014fc594e4bb9899e60ee9930ab57d4cf0c73041ff557d6ec736e6",
+      "windows/src-tauri/capabilities/default.json": "5337cc1debfcd80dc2c14ce0ab2438cb162835c167d365d9aba86d2432cd579f",
+      "windows/src-tauri/icons/icon.ico": "2b8b33dc627e05a11bfaf5f69304610b823d44c4eb55cc8b5a38a21b053736fa",
+      "windows/src-tauri/icons/icon.png": "79aad34e6972685a6de14033f9f0a290a6525ce05364d77ec2b73be5d5bd4c9e",
+      "windows/src-tauri/src/main.rs": "08f21a6bc10ac0fb49608c62c736ef5cde059536e072b61ecd471af22df45d79",
+      "windows/src-tauri/src/net.rs": "174165665d14c362ab7c512e9ad286f15b65aa10dd5b597872d388bf9de0bbab",
+      "windows/src-tauri/src/receiver.rs": "86b4334960b1c125dad9a13fcb9f4b12c97fb8a5e22893b6fe1b21ab440eba13",
+      "windows/src-tauri/src/sender.rs": "037047a74e10b08aadc560f9abc404bfc67b3a7af3dd4370b237207879424ac3",
+      "windows/src-tauri/src/shellmenu.rs": "b3f0ed524d9812497e5a1f5f66624760525a55ac3b97c6d663bd2f548e5dbdd0",
+      "windows/src-tauri/tauri.conf.json": "6ab35223530a5a2228ad95cc9f3cd1d0bb33a5760ff03adb2dfef580cb748b4b",
+      "windows/src/App.tsx": "ffc5347406ac0f24cbd782731a4c2838ef49e88456ce1af4b4d028f318a59e03",
+      "windows/src/main.tsx": "2b6a9db3afade0368685414bebed9da061cbecfaed13e1a7a025854ed0630a07",
+      "windows/src/style.css": "332dd219da8056bdb990fd14eb67d1c6d9634c270007241d481ce62fa0fdf656",
+      "windows/tsconfig.json": "6ebf754e64f12a8f2c76db914232c378fcce7686b9f4055ca268411e4d81aaa9",
+      "windows/vite.config.ts": "b67af75dca4589c71d5be7162dea786b0ff5209467eec0f35956393155e726fb"
+    }
+  },
+  "github": {
+    "main": {
+      "commit": "8216706982d15e3cecc12270ac30a49863bc361c",
+      "manifestSha256": "acc16b77862c1c6bff3e3956125e3e7988c8bcd6b6a1b1e970e8cd5de2b9569e",
+      "tree": "56c503f0052616c5515ce4cab61a512c9954213b"
+    },
+    "pr11": {
+      "commit": "2a201178ca81ffbce942b58ed89515a66720ecc2",
+      "manifestSha256": "206852a8796a75c69d89d3be4c483a6b6fd57c17df90e926ef7b0c1dd6ee981c",
+      "tree": "523a9d217cc4d24ebc02d393edde2b3ca70ea6a1"
+    }
+  },
+  "inputs": {
+    "HomeDrop-Server-R5.3.1-Demo.html": "e38bdb06dc05be727b8e856490c952e0be137bf220e61623e64d94fda2fe5063",
+    "Lotus-HomeDrop-Checklist-R5.3-Requirements.md": "696c6e65e9fead445523f6b0bf0246603a6b9771f0bbda1b88c381dc0439e9c5",
+    "homedrop-server-offline-workflow.zip": "f52ddf5cb28de2e022bf1f1c76ad0676ed5fe2525bea0f25b138b53fae75b302",
+    "lotus-homedrop-windows-build-fixed.zip": "41c4503bae2407102bc5656e9b746557d8589dbef7a3b18465c18a863fb95750"
+  },
+  "offlineOverlay": {
+    ".github/workflows/server-build.yml": "d4bd56080a550e12fdf95d53c3ee6a1be3e96c099950b19bca94ade22a7dd60c",
+    "OFFLINE-SERVER-README.md": "94b12c7972966eaf0b7854c829324c30b07b0efea4340cc695dce60c9dff4a7b"
+  },
+  "pr11Affected": {
+    "PROJECT-STATUS.md": {
+      "local": "68bb1f2bdb45cbf5de55437fc8b933f5bd20009406130fbae6e8004a822f4670",
+      "main": "baf62e6e66a3d141bf144a95a5890322fab7a3ed15444dc1d5076c144e8c0462",
+      "pr11": "45f7fb5ef725184f78b157a3138f6d7dc3d8c4c19a2715507382d9891bacc066"
+    },
+    "android/app/src/main/java/com/lotus/homedrop/HeartbeatClient.kt": {
+      "local": "a6af7ae7a9341c6ac819f3173c5ebdffc7fc51f5d789cd40f33d284c2c580f98",
+      "main": "649129795de33662302be989a9b28823fe3ba73169a9fa0dad469d50c52e3b6c",
+      "pr11": "a6af7ae7a9341c6ac819f3173c5ebdffc7fc51f5d789cd40f33d284c2c580f98"
+    },
+    "android/app/src/main/java/com/lotus/homedrop/HomeDropState.kt": {
+      "local": "f227f83ba84338e0c3ad07c473d16ce14ed92f23d494d34f555e33a4bb50cd75",
+      "main": "25c83120a3cce9616caae5a693a89ca9d5fb4726ec9155284528c70be4a655f7",
+      "pr11": "e564e0bde6c1a7edd10506c26ff962ac66133b6967a643f505547b124fe35cf4"
+    },
+    "android/app/src/main/java/com/lotus/homedrop/ReceiveEngine.kt": {
+      "local": "16b324f40b0ef2f7cc1d9debee128b92dac28de057c0fa332cfacc0f9dd2b7bb",
+      "main": "51b4c7c7e186f5f44fb8683b68db4e77be2b1c08c6664e5c4678fa00f4ff72da",
+      "pr11": "bc31feff7bc42781680d555fa664bc3df7caaf7afdc4e14dd7816c3da023109b"
+    },
+    "android/app/src/main/java/com/lotus/homedrop/Screens.kt": {
+      "local": "443f51735a8b1e8596db7c38ac1ffb02d1063cdb170f25d57a5a06a4ad036e59",
+      "main": "0203e1d5f5f71dbafd8d4d6c44ebd1659ef0a9794035572d5de3744e0cbbf7a1",
+      "pr11": "c136a8556612c656d21259436bc96ecaf8fc180bc37e41cd8871116c9282ba94"
+    },
+    "server/cmd/server/admin.go": {
+      "local": "4285f02d46b4911089a0e9a10dacdaaf218d4eb134d35b0670701f7c97a17ab3",
+      "main": "9fa125fe9fc194bece0b566bba5705c46138e50eafa2e8b266b7b7f6bd540010",
+      "pr11": "4d602607b181f6e377c012289c4b10adaa5048019c4a3f36d98320e230a12b40"
+    },
+    "server/cmd/server/admin_cleanup_eligibility_test.go": {
+      "local": "50d8bc7f2af5b99315a9ef546baeb9ffa8a1e0e21c6c0c0af08dc2fffd04304d",
+      "main": null,
+      "pr11": "50d8bc7f2af5b99315a9ef546baeb9ffa8a1e0e21c6c0c0af08dc2fffd04304d"
+    },
+    "server/cmd/server/device_approval_test.go": {
+      "local": "ff845347e0f9aa2ca9eb04fc8c4c5aa1c40f610e660269cce7a9100580f329c7",
+      "main": null,
+      "pr11": "f0954dca45cdd83d83ea3baab68f2f2cf6dcd6ef024f3fc53f2e6135de6405ba"
+    },
+    "server/cmd/server/device_registration_test.go": {
+      "local": "0525ffdd8cb48c279079be098dc5b1f9a30d6a9d286c284ae2123f7d57247aa0",
+      "main": "658415c2f02ec72d01fac73e4ce180320d465b1f73f3ce52399f3f1d1e8c74c8",
+      "pr11": "0525ffdd8cb48c279079be098dc5b1f9a30d6a9d286c284ae2123f7d57247aa0"
+    },
+    "server/cmd/server/main.go": {
+      "local": "289dd5667d317303c9a956cb6b52a18b070fad2c964c603629c9e8034c84b4c1",
+      "main": "683d675994fcfb482f5082210e6f899b9aeca79b94c27dbb4900c15ef55ac086",
+      "pr11": "f0abf0333c3fd0cce31d7016c67c0c4b02b4cf6aed9b0239ebc7941f0df22009"
+    },
+    "server/cmd/server/presence.go": {
+      "local": "78adc49957b0eb3738bd700b936aa0a9c93fbfcf6c22d55708b3131e4e9d3da4",
+      "main": "c8422d7eaf180d50d5b2420f7995689901ed60cd3fa4e0b2e1ce10e78a83a9b1",
+      "pr11": "78adc49957b0eb3738bd700b936aa0a9c93fbfcf6c22d55708b3131e4e9d3da4"
+    },
+    "server/cmd/server/presence_window_test.go": {
+      "local": "99234b1d1722a998abecfea5921a5b86dcbb4c8a487bce72c60d0afca3cf4f88",
+      "main": null,
+      "pr11": "99234b1d1722a998abecfea5921a5b86dcbb4c8a487bce72c60d0afca3cf4f88"
+    },
+    "server/cmd/server/web.go": {
+      "local": "715155976df5c5c7e53d3f0ff4be0c10c4fad5f59b5fa4f30e934e38d38cb386",
+      "main": "cb89101e7add91ff492511aa5213e079d3adc0cf9c992e059e69e78aa04fe798",
+      "pr11": "715155976df5c5c7e53d3f0ff4be0c10c4fad5f59b5fa4f30e934e38d38cb386"
+    },
+    "windows/public/quick-drop.html": {
+      "local": "15980dc6788998851a284a1d85ed1afc4dc24e843d1a2d166428c97336244c24",
+      "main": null,
+      "pr11": "c1f14bf38968b8f51879dc61683bcd6e21f414876c8b57c1c682b0bac57e958d"
+    },
+    "windows/src-tauri/src/main.rs": {
+      "local": "9a01ff0e44f449df58e342777a80f7899cce60c0decfbafc8c6ddbe8f686a0bc",
+      "main": "08f21a6bc10ac0fb49608c62c736ef5cde059536e072b61ecd471af22df45d79",
+      "pr11": "164e319ea759bb723f6cc826dbc89c96cb52d1896de9c4495b649051d63354b3"
+    },
+    "windows/src-tauri/tauri.conf.json": {
+      "local": "62eef475a1277d2f3cdb0e077d4c790e68947a8b66be83088115bef139d56fca",
+      "main": "6ab35223530a5a2228ad95cc9f3cd1d0bb33a5760ff03adb2dfef580cb748b4b",
+      "pr11": "0441f129adeeac0ea2291efb4880f2aba586e805515275b0bb375ef453f801bf"
+    },
+    "windows/src/App.tsx": {
+      "local": "fc86f62f64066104af40958d0d25b5914c81fbcda40a6dc5e7059917ee2f343c",
+      "main": "ffc5347406ac0f24cbd782731a4c2838ef49e88456ce1af4b4d028f318a59e03",
+      "pr11": "7daedd2a08c21cb2ca8c2a2a59f7f11aa60ffdd01ab32124933db5e790ca31b2"
+    }
+  },
+  "schema": 1,
+  "server": {
+    "server/Dockerfile": "b8f6bfd0184dc2f74ae10af55fa6a3467449700cf11e88db275b7e41e03ecfa9",
+    "server/cmd/server/admin.go": "4285f02d46b4911089a0e9a10dacdaaf218d4eb134d35b0670701f7c97a17ab3",
+    "server/cmd/server/admin_cleanup_eligibility_test.go": "50d8bc7f2af5b99315a9ef546baeb9ffa8a1e0e21c6c0c0af08dc2fffd04304d",
+    "server/cmd/server/admin_download_test.go": "0cb9bc95f198424470f74e7467cdcad54d2d48e73ce70337b28f51e56196b9fe",
+    "server/cmd/server/admin_duplicate_test.go": "c76fb9567f09013d67273ee96b2d5ebf2c0e7667affdd737ab57de1cad893391",
+    "server/cmd/server/admin_session_test.go": "c330afc51a182c464d809de280b13ce0577dd79db7d38b04f737b334f977d840",
+    "server/cmd/server/cleanup.go": "55840ee775abf42e9ccbdd5b2799e9584e89b0049922f842fb9584dbfdf59abe",
+    "server/cmd/server/config.go": "a297aebbc1c4acbb92d97033b1752897ea246f058d6c926512cc69a6f661abfe",
+    "server/cmd/server/data_lock_other.go": "71b40ca73fef5cf2748dd6f0902a8d32f925cef94da22d1de1c9fee71ff4121a",
+    "server/cmd/server/data_lock_unix.go": "12ef302e4e243ab1fff629c4676657971128cc6739ec778c32780205a5614e80",
+    "server/cmd/server/data_lock_unix_test.go": "6be23819cfdab683ae06dacb12566d00fa4004c799f456e77db43a55dda6181f",
+    "server/cmd/server/device_approval_test.go": "ff845347e0f9aa2ca9eb04fc8c4c5aa1c40f610e660269cce7a9100580f329c7",
+    "server/cmd/server/device_registration_test.go": "0525ffdd8cb48c279079be098dc5b1f9a30d6a9d286c284ae2123f7d57247aa0",
+    "server/cmd/server/features_test.go": "b6d4c63ae16a51479d5e35be2f810456c27880c8513a4e460742ab283d824e3d",
+    "server/cmd/server/identity.go": "eb24e468905654abef8f15c5a4fb576dcccff07d35cef77d8edd04eee355de6d",
+    "server/cmd/server/identity_test.go": "da2602dccef9fba5f6fceac75cbee1f013a209f0a4e00f11595164f1b14fb3ea",
+    "server/cmd/server/main.go": "289dd5667d317303c9a956cb6b52a18b070fad2c964c603629c9e8034c84b4c1",
+    "server/cmd/server/main_test.go": "a6019e0def0ecbc706e0d08649b49674239d50d2ce0b1cfe9ba1ba5f72d3363b",
+    "server/cmd/server/online_recovery_test.go": "d2a5fb2877ac9af82b352c32c8df69ab006019c6426f1722b5605bc92a3a9108",
+    "server/cmd/server/presence.go": "78adc49957b0eb3738bd700b936aa0a9c93fbfcf6c22d55708b3131e4e9d3da4",
+    "server/cmd/server/presence_window_test.go": "99234b1d1722a998abecfea5921a5b86dcbb4c8a487bce72c60d0afca3cf4f88",
+    "server/cmd/server/qr.go": "50ad4f65e01db2360fc6f227fa52f2be94d64e5da1936b763cb7d0090e6a33d6",
+    "server/cmd/server/relay_test.go": "791f7a5049da63fb6fd4d746bb47b7c832782f3ec3993b5d4ef70bb5d97b7ad7",
+    "server/cmd/server/transfer_history_test.go": "8d9cc984a79a1f519c36f714c5229a4c31254e491fc5e4df59f1f5e411fdf382",
+    "server/cmd/server/universal_delivery_test.go": "22d4cc0bc20a77b40110d38c22162a99e29a6a7b295c71da7d2013b441b5220b",
+    "server/cmd/server/updates.go": "d471ff784196cbaaa70b1aa4c8483187bf35d41f821da91eb40186a933f0764c",
+    "server/cmd/server/uploads.go": "24d7bcfa6e6d829513a2c773e6a4d82e8c1403d98361b340e7b2881fe709a002",
+    "server/cmd/server/web.go": "715155976df5c5c7e53d3f0ff4be0c10c4fad5f59b5fa4f30e934e38d38cb386",
+    "server/go.mod": "4589161b68095e22de948d016d5497444ceb36b8e1bc24829fbeaa2d243fe4be",
+    "server/go.sum": "7221a09241e81ea6133d0bb49d1dd62b7a9e205272525ec9f21d4e7c20464df4",
+    "server/vendor/github.com/skip2/go-qrcode/.gitignore": "d07f16b8766aa0136ee46574551916e6259a2f8b0723a807c5fe0ff51db19a16",
+    "server/vendor/github.com/skip2/go-qrcode/.travis.yml": "c4a338ec0db13520cebdb3751dab3d0533755a8bda0eb4a03212b9783f131d3a",
+    "server/vendor/github.com/skip2/go-qrcode/LICENSE": "4cdab772de606bdf53e174b2f5d6a2c398156380ca1f763122198cece531d02c",
+    "server/vendor/github.com/skip2/go-qrcode/README.md": "e39a612cf1728fe944bd78b14d9aedb515655da9f37f9a005fbde15513a0b20a",
+    "server/vendor/github.com/skip2/go-qrcode/bitset/bitset.go": "62ec5da7c130556da3cf1c7eebb8627f872a9a542a47fe5d6d1d43bd20605f19",
+    "server/vendor/github.com/skip2/go-qrcode/encoder.go": "da0680d55f0d5b5e828786a117ab0de2bb3e0fbf1cd65c5ffd4df101f936b1b4",
+    "server/vendor/github.com/skip2/go-qrcode/qrcode.go": "e9050929df2d334f26a5044e512df51eb9d53990860f85b886c60d053872bb20",
+    "server/vendor/github.com/skip2/go-qrcode/reedsolomon/gf2_8.go": "3c4a82423629d5956d505c9f4a4d65f02ebaa5acbd29db41ca275d3e21264a93",
+    "server/vendor/github.com/skip2/go-qrcode/reedsolomon/gf_poly.go": "237a8424bd72ebb15ce6c3c88d9763e3fb1f6d38342119f622e87ebf3f347b02",
+    "server/vendor/github.com/skip2/go-qrcode/reedsolomon/reed_solomon.go": "4215659419579f9d24f2bc5716ff19612f2e5685cfeef48ac3792e7d8e41f31f",
+    "server/vendor/github.com/skip2/go-qrcode/regular_symbol.go": "3e91d6ec4f1285190078b4f5557acae1388aecdf9b720e46130e55f9bfe9f8e0",
+    "server/vendor/github.com/skip2/go-qrcode/symbol.go": "fce25470e14e8d2c65bd87d86394c6b53cb6771e9e686e5db57bfdf2033f1a2e",
+    "server/vendor/github.com/skip2/go-qrcode/version.go": "b872cc9f7953770e1898892e1811d1206dafbe85c6a466a7178009c67d217fc6",
+    "server/vendor/modules.txt": "2f0bc063b05d55d96bf74e4cb1661242ad506b8e3078679047623762a6df2443"
+  }
+}

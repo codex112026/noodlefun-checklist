@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/logo-r4.svg" type="image/svg+xml">
+<title>HomeDrop · 网页取件</title>
+<style>
+:root{color-scheme:dark;--bg:#10141c;--card:#191f2b;--line:#30394a;--text:#f1f5fc;--muted:#9ba8bd;--blue:#6798ff;--field:#121824;--error:#ff9393;--success:#51d9a8}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#edf2f9;--card:#fff;--line:#dce4ef;--text:#17243a;--muted:#65748b;--blue:#2863dc;--field:#f4f7fc;--error:#ba2636;--success:#067354}}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 0%,#5384e51c,transparent 55%),var(--bg);color:var(--text);font:15px/1.6 system-ui,sans-serif;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+header{padding:24px 36px;display:flex;align-items:center;gap:10px;font-size:19px;font-weight:750;letter-spacing:-.6px}
+main{width:100%;max-width:480px;margin:0 auto;padding:0 20px;flex:1;display:flex;flex-direction:column;justify-content:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:34px 36px;box-shadow:0 20px 60px #0002;text-align:center;overflow-wrap:anywhere}
+.hero{margin:0 auto 18px;width:76px;height:76px;border-radius:24px;background:#568bff18;color:var(--blue);display:grid;place-items:center}
+h1{font-size:27px;margin:0 0 6px;letter-spacing:-1px}
+p{color:var(--muted);margin:0}
+label{display:block;text-align:left;font-size:13px;font-weight:650;margin:27px 0 10px}
+.digits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+input,button{font:inherit}
+input{font-family:Arial,sans-serif;width:100%;min-width:0;height:65px;text-align:center;font-size:29px;font-weight:650;border:1px solid var(--line);border-radius:13px;background:var(--field);color:var(--text);outline:none}
+input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #568bff25}
+button,.download{display:block;border:0;cursor:pointer;border-radius:13px;background:#3976ef;color:white;font-weight:700;padding:14px;width:100%;margin-top:20px;text-align:center;text-decoration:none}
+button:disabled{opacity:.42;cursor:default}
+.hint{font-size:12px;margin-top:12px;min-height:20px}
+.security{border-top:1px solid var(--line);margin-top:24px;padding-top:20px;display:flex;gap:10px;text-align:left;color:var(--muted);font-size:12px}
+.security svg{flex-shrink:0;color:var(--blue)}
+footer{text-align:center;color:var(--muted);font-size:12px;margin:22px 0 42px}
+.result{margin-top:16px;text-align:left;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:14px}
+.download{margin-top:10px}
+.error{color:var(--error)}.success{color:var(--success)}
+svg{stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+small,details{color:var(--muted);font-size:12px}
+details{margin-top:10px}summary{cursor:pointer}code{user-select:all}
+.again{display:inline-block;padding:12px 8px 0;color:var(--blue)}
+@media(max-width:699px){header{padding:20px 22px}main{max-width:460px;justify-content:flex-start;padding-top:clamp(24px,6vh,60px)}.card{padding:26px 24px}.hero{width:64px;height:64px;margin-bottom:14px}input{height:60px}footer{margin:24px 0}}
+@media(max-height:700px){main{justify-content:flex-start;padding-top:12px}}
+</style>
+</head>
+<body>
+<header><img width="36" height="36" src="/logo-r4.svg" alt="">HomeDrop</header>
+<main><section class="card">
+<div class="hero"><svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24"><path d="M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6M12 3v12m-5-5 5 5 5-5"/></svg></div>
+<h1>接收文件</h1>
+{{if .DownloadURL}}
+<p class="success" role="status">✓ 验证成功，可以下载文件</p>
+<div class="result">
+<strong>{{.Name}}</strong><p>{{.Size}} · 来自 {{.Sender}}</p>
+<small>有效至 <time datetime="{{.ExpiresISO}}">{{.Expires}}</time>{{if .Downloaded}} · 已有下载记录{{end}}</small>
+<a class="download" href="{{.DownloadURL}}" download>下载文件</a>
+<details><summary>校验码（SHA-256）</summary><code>{{.SHA}}</code></details>
+</div>
+<a class="again" href="/">输入其他取件码</a>
+{{else}}
+<p>无需安装 HomeDrop<br>输入发送方提供的取件码即可下载</p>
+<form id="form" method="post" action="/pickup" autocomplete="off">
+<label for="code">四位取件码</label>
+<input id="code" name="code" placeholder="输入四位数字" inputmode="numeric" pattern="[0-9]{4}" required maxlength="4">
+<div id="digits" class="digits"></div>
+<button id="submit" type="submit">验证取件码</button>
+</form>
+<p class="hint{{if .Error}} error{{end}}" id="status" role="status">{{if .Error}}{{.Error}}{{else}}请填写完整的四位数字{{end}}</p>
+{{end}}
+<div class="security"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11zM9 12l2 2 4-4"/></svg><span>取件码仅在有效期内可用。文件下载后，服务器将按清理规则删除文件。</span></div>
+</section><footer>HomeDrop · 轻松传递文件</footer></main>
+<script nonce="{{.Nonce}}" src="/pickup-r2.js" defer></script>
+</body></html>

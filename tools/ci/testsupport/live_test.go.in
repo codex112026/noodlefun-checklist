@@ -1,0 +1,85 @@
+package main
+
+import (
+	"encoding/json"
+	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func startR5(t *testing.T, name string, drop bool) {
+	pub, _ := pairOfKeys(t)
+	t.Setenv("HOMEDROP_BACKUP_PUBLIC_KEY", pub)
+	s, h := testServer(t)
+	s.cfg.AdminPassword = randomHex(16)
+	a, _ := pairDevices(t, h)
+	api := adminPost(t, s, h, "integration", url.Values{"action": {"rotate"}, "revision": {"0"}, "password": {s.cfg.AdminPassword}})["credential"].(string)
+	adminPost(t, s, h, "integration", url.Values{"action": {"bind"}, "revision": {"1"}, "device": {deviceID(a)}})
+	adminPost(t, s, h, "backup", url.Values{"revision": {"2"}, "device": {deviceID(a)}, "keep": {"3"}, "zone": {"Europe/Vienna"}, "clock": {"03:00"}, "day": {"-1"}, "enabled": {"true"}})
+	if e := s.runBackup(time.Now(), false); e != nil {
+		t.Fatal(e)
+	}
+	pdf := "%PDF-1.7\n%%EOF"
+	w := call(h, "PUT", baseURL+"/api/v1/checklist/tasks/test?type=LS&date=2026-12-27&supplier=Metro&number=22", api, []byte(pdf), "Content-Type", "application/pdf", "X-Content-SHA256", digestString(pdf))
+	if w.Code != 201 {
+		t.Fatal(w.Code)
+	}
+	old := decode(t, call(h, "POST", "/api/v1/devices/register", "", []byte(`{"name":"old"}`)))["token"].(string)
+	id := deviceID(old)
+	session := s.newSessionValue()
+	form := url.Values{"device": {id}, "password": {s.cfg.AdminPassword}, "confirm": {"yes"}}
+	w = call(h, "POST", baseURL+"/admin/devices/recover", "", []byte(form.Encode()), "Content-Type", "application/x-www-form-urlencoded", "Cookie", adminCookie+"="+session, "X-CSRF-Token", s.csrfFor(session))
+	if w.Code != 200 {
+		t.Fatal("recovery", w.Code)
+	}
+	var next string
+	for k := range s.tokens {
+		if s.stableDeviceIDLocked(k) == id {
+			next = k
+		}
+	}
+	if next == "" || next == old {
+		t.Fatal("identity")
+	}
+	var dropped atomic.Bool
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if drop && strings.HasSuffix(r.URL.Path, "/receipt") && dropped.CompareAndSwap(false, true) {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			if rec.Code != 200 {
+				t.Error("underlying receipt rejected")
+			}
+			// The real server already committed the receipt but the transport lost that answer.
+			http.Error(w, "test reply lost", 503)
+			return
+		}
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(ts.Close)
+	d := os.Getenv("R5_FIXTURE")
+	os.WriteFile(d+"/cert.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ts.Certificate().Raw}), 0600)
+	b, _ := json.Marshal(map[string]string{"root": ts.URL, "token": a, "id": deviceID(a), "old": old, "stable": id, "new": next})
+	if e := os.WriteFile(d+"/"+name+".tmp", b, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.Rename(d+"/"+name+".tmp", d+"/"+name+".json"); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestAndroidLoopback(t *testing.T) {
+	d := os.Getenv("R5_FIXTURE")
+	startR5(t, "storage", true)
+	startR5(t, "live", false)
+	for {
+		if _, e := os.Stat(d + "/stop"); e == nil {
+			break
+		}
+		time.Sleep(time.Second)
+	}
+}
