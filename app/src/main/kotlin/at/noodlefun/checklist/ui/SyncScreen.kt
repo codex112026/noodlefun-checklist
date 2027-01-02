@@ -56,8 +56,8 @@ private fun ReviewPanel(vm:AppViewModel,count:Int,onRefresh:()->Unit) {
     val chosen=shown.filter { it.key in selected }
     val ready=enabled && chosen.isNotEmpty()
     val uniqueTargets=chosen.map { if(it.key.startsWith("review:")) it.key.substringAfter(':').substringAfter(':') else it.key }.distinct().size==chosen.size
-    Dialog(onDismissRequest={if(!vm.reviewBusy)open=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(modifier=Modifier.fillMaxSize()){
+    Dialog(onDismissRequest={if(!vm.reviewBusy)open=false},properties=DialogProperties(usePlatformDefaultWidth=false, decorFitsSystemWindows=false)){
+        Surface(modifier=Modifier.fillMaxWidth().fillMaxHeight(0.90f)){
             Column(Modifier.safeDrawingPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     Text("Zu prüfen · 待核对 $count",style=MaterialTheme.typography.titleLarge)
