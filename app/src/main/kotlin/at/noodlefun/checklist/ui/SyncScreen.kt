@@ -1,8 +1,23 @@
 package at.noodlefun.checklist.ui
 
+import at.noodlefun.checklist.data.Store
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -14,6 +29,101 @@ import at.noodlefun.checklist.data.fmtDateTime
 import at.noodlefun.checklist.data.Forms
 import at.noodlefun.checklist.data.Entry
 import at.noodlefun.checklist.data.Logic
+
+@Composable
+private fun ReviewPanel(vm:AppViewModel,count:Int,onRefresh:()->Unit) {
+    var open by remember { mutableStateOf(false) }
+    val store=vm.store
+    val enabled=!vm.syncBusy && !store.inSession && !vm.testMode && store.permissionCanView
+    if(count>0)NfTextButton(onClick={open=true},enabled=enabled){
+        Text("Zu prüfen · 待核对 $count  ›")
+    }
+    if(!open || count==0)return
+    val context=androidx.compose.ui.platform.LocalContext.current
+    var rows by remember { mutableStateOf<List<Store.Review>?>(null) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
+    var confirm by remember { mutableStateOf<Boolean?>(null) }
+    var message by remember { mutableStateOf("") }
+    var revision by remember { mutableStateOf(0) }
+    LaunchedEffect(enabled,revision){
+        selected=emptySet()
+        confirm=null
+        rows=null
+        if(enabled)rows=withContext(Dispatchers.IO){store.reviewData()}
+    }
+    val shown=rows.orEmpty()
+    val chosen=shown.filter { it.key in selected }
+    val ready=enabled && chosen.isNotEmpty()
+    val uniqueTargets=chosen.map { if(it.key.startsWith("review:")) it.key.substringAfter(':').substringAfter(':') else it.key }.distinct().size==chosen.size
+    Dialog(onDismissRequest={if(!vm.reviewBusy)open=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(modifier=Modifier.fillMaxSize()){
+            Column(Modifier.safeDrawingPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Text("Zu prüfen · 待核对 $count",style=MaterialTheme.typography.titleLarge)
+                    NfTextButton(onClick={open=false},enabled=!vm.reviewBusy){Text("Schließen · 关闭")}
+                }
+                Text("Ausgewählt · 已选 "+chosen.size+" / "+count)
+                if(!uniqueTargets)Text("Doppelte ID · 相同 ID 的副本请分别核对")
+                if(message.isNotEmpty())Text(message)
+                if(!enabled || rows==null)Text(if(vm.syncBusy || rows==null && enabled)"Bitte warten · 请稍候" else "Keine Freigabe · 无权限或处于测试模式")
+                LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    for((category,group) in shown.groupBy { it.category }){
+                        item { Text(category+" ("+group.size+")",fontWeight=FontWeight.Bold) }
+                        items(group,key={it.key}){row->
+                            val id=row.key
+                            Card(Modifier.fillMaxWidth()){
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Checkbox(checked=id in selected,enabled=enabled && (row.canRelease || row.canDiscard),
+                                        onCheckedChange={selected=if(it)selected+id else selected-id})
+                                    Column(Modifier.weight(1f).clickable {
+                                        expanded=if(id in expanded)expanded-id else expanded+id
+                                    }.padding(10.dp)){
+                                        Text(row.title,fontWeight=FontWeight.SemiBold)
+                                        Text(row.details.lineSequence().firstOrNull().orEmpty(),style=MaterialTheme.typography.bodySmall)
+                                        Text(if(id in expanded)"Weniger · 收起" else "Details · 展开详情",color=MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                if(id in expanded)Column(Modifier.padding(12.dp)){
+                                    Text(row.details)
+                                    if(row.note.isNotBlank())Text(row.note,color=MaterialTheme.colorScheme.error)
+                                    row.pdf?.let { file-> NfTextButton(onClick={openPdf(context,file)}){Text("PDF öffnen · 查看月报")} }
+                                    if(!row.canRelease && !row.canDiscard)Text("Nur Lesen · 仅供查看")
+                                    else if(!row.canDiscard)Text("Nur Freigabe · 仅可恢复同步")
+                                    else if(!row.canRelease)Text("Nur lokal entfernen · 仅可清理本地数据")
+                                }
+                            }
+                        }
+                    }
+                }
+                NfButton(onClick={confirm=true},enabled=ready && uniqueTargets && chosen.all { it.canRelease },modifier=Modifier.fillMaxWidth()){
+                    Text("Freigeben · 确认正式数据并恢复同步")
+                }
+                NfOutlinedButton(onClick={confirm=false},enabled=ready && chosen.all { it.canDiscard },modifier=Modifier.fillMaxWidth()){
+                    Text("Testdaten entfernen · 清理本地测试数据",color=MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+    confirm?.let { release->
+        AlertDialog(onDismissRequest={confirm=null},
+            title={Text(if(release)"Synchronisieren? · 确认恢复同步？" else "Lokal löschen? · 确认清理本地数据？")},
+            text={Text("Ausgewählt · 已选 "+chosen.size+"\n"+chosen.groupingBy { it.category }.eachCount().entries.joinToString("\n"){it.key+" × "+it.value}+
+                if(release)"\nNach Freigabe werden Daten synchronisiert. · 将进入正式同步队列，可能更新同 ID 的后台数据。"
+                else "\nUnwiderruflich, nur lokal. · 将永久清理选中的本地数据及其签名或月报。后台数据不会删除，已同步记录可能重新下载。")},
+            confirmButton={NfButton(enabled=ready,onClick={
+                confirm=null
+                vm.resolveReviews(chosen,release){ok->
+                    message=if(!ok)"Bitte erneut prüfen · 处理未全部完成，请重新核对剩余项目"
+                        else if(release)"Vorgemerkt · 已加入同步队列" else "Lokal entfernt · 已清理本地数据"
+                    vm.toast(message)
+                    revision++
+                    onRefresh()
+                }
+            }){Text(if(release)"Freigeben · 确认恢复" else "Löschen · 确认清理")}},
+            dismissButton={NfTextButton(onClick={confirm=null}){Text("Abbrechen · 取消")}})
+    }
+}
 
 private fun conflictText(data:org.json.JSONObject,vm:AppViewModel):String {
     val form=data.optString("form")
@@ -62,7 +172,7 @@ fun SyncScreen(vm: AppViewModel) {
         Text("Server · 服务器: ${vm.store.syncUrl}", fontWeight = FontWeight.SemiBold)
         var refresh by remember { mutableStateOf(0) }
         val heldCount=vm.store.reviewCount
-        if(heldCount>0)Text("Zu prüfen · 待核对 $heldCount",style=MaterialTheme.typography.bodySmall)
+        ReviewPanel(vm,heldCount){refresh++}
         val copies=remember(refresh,vm.syncBusy,vm.syncStatus){vm.store.conflicts()}
         if(!vm.testMode && vm.store.permissionCanView && copies.isNotEmpty()){
             var expanded by remember { mutableStateOf(false) }

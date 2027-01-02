@@ -222,6 +222,200 @@ class Store(context: Context, private val background:Boolean=false) {
         } catch (_: Exception) { emptyMap() }
     }
 
+    internal data class Review(
+        val key:String, val category:String, val title:String, val details:String,
+        val owner:String, val entry:Entry?=null, val item:ManagedItem?=null,
+        val pdf:File?=null, val signature:String="", val canRelease:Boolean=false,
+        val canDiscard:Boolean=false, val note:String=""
+    )
+
+    private fun reviewReports()=prefs.getStringSet("testReviewReports",emptySet()).orEmpty()
+    private fun reviewDir(key:String):File? {
+        if(!key.startsWith("review:"))return null
+        val batch=key.substringAfter(':').substringBefore(':')
+        require(Regex("[a-f0-9-]{36}-[0-9]+").matches(batch))
+        return File(dir,"review-$batch")
+    }
+    private fun reviewTarget(key:String)=if(key.startsWith("review:")) key.split(':',limit=3)[2] else key
+    private fun rows(file:File,key:String?):JSONArray {
+        if(!file.exists())return JSONArray()
+        if(key==null)return JSONArray(file.readText())
+        val root=JSONObject(file.readText())
+        // JSONObject.accumulate stores a single item as an object, multiple as an array.
+        return when(val group=root.opt(key)){
+            null -> JSONArray()
+            is JSONObject -> JSONArray().put(group)
+            is JSONArray -> group
+            else -> error("Invalid review group")
+        }
+    }
+    private fun fields(o:JSONObject)=o.keys().asSequence().associateWith { o.getString(it) }
+    private fun findRow(array:JSONArray,id:String)=(0 until array.length()).map { array.getJSONObject(it) }
+        .singleOrNull { it.getString("id")==id }
+
+    private fun reviewRow(key:String,report:Boolean):Review {
+        val owner=ownerFor(this)
+        val blocked=Review(key,"Hinweise · 提示","Geschützt · 已保护","Keine Berechtigung · 权限不足",owner)
+        if(report){
+            val name=key.substringBefore('\n')
+            if(!Regex("""\d{4}-\d{2}_[a-z_]{3,40}\.pdf""").matches(name) ||
+                name.substringAfter('_').removeSuffix(".pdf") !in permissionVisibleForms)return blocked
+            val file=File(at.noodlefun.checklist.pdf.Archive.autoDir(app),name)
+            val intact=file.isFile && shaFile(file)==key.substringAfter('\n')
+            return Review(key,"PDF · 月报",name,if(intact)fmtDateTime(file.lastModified()) else "Datei fehlt oder geändert · 原件缺失或已变化",
+                owner,pdf=file.takeIf { intact },canRelease=intact && permissionCanFill,
+                canDiscard=intact && permissionCanEdit && key !in archiveUploaded)
+        }
+        val folder=reviewDir(key)
+        val target=reviewTarget(key)
+        val id=target.substringAfter(':')
+        require(id.isNotBlank() && '/' !in id && '\\' !in id)
+        val missing=blocked.copy(title="Lokale Markierung · 旧标记",details="Kein eindeutiges Original · 找不到唯一原件，保留待核对")
+        val occupied=folder!=null && (target in reviewKeys || target in localOnlyEntryIds ||
+            target in localOnlyItemKeys || target in pending() || target in abandoned())
+        val collision="Gleiche ID vorhanden · 已有同 ID 数据，不能覆盖"
+        val deleted="Löschvermerk · 删除标记不可上传"
+        if(':' in target){
+            val group=target.substringBefore(':')
+            val current=items(group).singleOrNull { it.id==id }
+            val item=if(folder==null)current else findRow(rows(File(folder,"lists.json"),group),id)?.let {
+                ManagedItem(id,it.getString("name"),fields(it.getJSONObject("attrs")),it.getBoolean("active"),it.getLong("u"))
+            }
+            if(item==null)return missing
+            val reason=when {
+                item.attr("deleted")=="1" -> deleted
+                occupied || (folder!=null && current!=null) -> collision
+                else -> ""
+            }
+            val details=listOf(group,fmtDateTime(item.updatedAt),if(item.active)"Aktiv · 启用" else "Inaktiv · 停用")+
+                item.attrs.map { it.key+" · "+it.value }
+            return Review(key,"Listen · 列表",item.name,details.joinToString("\n"),owner,item=item,
+                canRelease=permissionCanManageForms && reason.isEmpty(),canDiscard=permissionCanManageForms,note=reason)
+        }
+        val current=allEntries.singleOrNull { it.id==id }
+        val entry=if(folder==null)current else findRow(rows(File(folder,"entries.json"),null),id)?.let {
+            Entry(id,it.getString("form"),it.getLong("t"),fields(it.getJSONObject("v")),
+                it.optString("name"),it.getLong("u"),it.optBoolean("d"))
+        }
+        if(entry==null)return missing
+        if(entry.formId !in permissionVisibleForms)return blocked
+        val sig=File(folder ?: sigDir,"$id.png")
+        val reason=when {
+            entry.deleted -> deleted
+            occupied || (folder!=null && (current!=null || signatureFile(id)!=null)) -> collision
+            else -> ""
+        }
+        val title=Forms.all.find { it.id==entry.formId }?.let { it.de+" · "+it.zh } ?: entry.formId
+        val lines=runCatching { Logic.describe(entry,lists.value) }.getOrDefault(emptyList())
+        val details=buildString {
+            appendLine(fmtDateTime(entry.timeMillis)+" · "+entry.signerName)
+            if(lines.isNotEmpty())appendLine(lines.joinToString("\n"))
+            entry.values.filterKeys { !it.startsWith("_") }.forEach { (k,v)->appendLine("$k · $v") }
+            if(sig.isFile)appendLine("Unterschrift vorhanden · 有签名")
+        }
+        return Review(key,"Einträge · 记录",title,details.trim(),owner,entry=entry,
+            signature=if(sig.isFile)shaFile(sig) else "",
+            canRelease=reason.isEmpty() && permissionCanFill,canDiscard=permissionCanEdit,note=reason)
+    }
+
+    @Synchronized
+    internal fun reviewData():List<Review> {
+        if(inSession || activationPending || !syncConfigured || !permissionCanView)return emptyList()
+        fun load(key:String,report:Boolean)=runCatching { reviewRow(key,report) }.getOrElse {
+            Review(key,"Hinweise · 提示","Lesefehler · 无法读取","Geschützt · 已保留原件",ownerFor(this))
+        }
+        return ((reviewKeys+localOnlyEntryIds+localOnlyItemKeys).map { load(it,false) }+
+            reviewReports().map { load(it,true) }).sortedWith(compareBy({it.category},{it.title},{it.key}))
+    }
+
+    private fun removeCopy(folder:File,target:String){
+        val group=target.substringBefore(':').takeIf { ':' in target }
+        val file=File(folder,if(group==null)"entries.json" else "lists.json")
+        val old=rows(file,group)
+        val kept=JSONArray()
+        for(i in 0 until old.length()){
+            val row=old.getJSONObject(i)
+            if(row.getString("id")!=target.substringAfter(':'))kept.put(row)
+        }
+        if(group==null){
+            writeAtomic(file,kept.toString())
+            val sig=File(folder,"$target.png")
+            check(!sig.exists() || sig.delete())
+        }else writeAtomic(file,JSONObject(file.readText()).put(group,kept).toString())
+    }
+
+    // Never call deleteEntry/deleteItem here: they generate server tombstones.
+    @Synchronized
+    internal fun resolveReviews(selection:List<Review>,release:Boolean) {
+        require(selection.isNotEmpty())
+        if(release)check(selection.map { reviewTarget(it.key) }.distinct().size==selection.size)
+        val current=reviewData().associateBy { it.key }
+        check(selection.all { current[it.key]==it && (if(release)it.canRelease else it.canDiscard) })
+        for(row in selection){
+            check(!inSession && !activationPending && row.owner==ownerFor(this))
+            val key=row.key
+            val pdf=row.pdf
+            if(pdf!=null){
+                check(shaFile(pdf)==key.substringAfter('\n'))
+                if(!release)check(pdf.delete())
+                check(prefs.edit().putStringSet("testReviewReports",reviewReports()-key).commit())
+                continue
+            }
+            val folder=reviewDir(key)
+            val target=reviewTarget(key)
+            val group=target.substringBefore(':')
+            val e=row.entry
+            val item=row.item
+            val edit=prefs.edit()
+            if(folder!=null && release){
+                // Protect an imported copy until its original ID is safely queued.
+                check(!isLocalOnlyEntry(target) && target !in localOnlyItemKeys && target !in pending())
+                hold(setOf(target))
+                if(e!=null){
+                    check(allEntries.none { it.id==target } && signatureFile(target)==null)
+                    if(row.signature.isNotEmpty()){
+                        val file=File(folder,"$target.png")
+                        check(shaFile(file)==row.signature)
+                        file.copyTo(File(sigDir,file.name))
+                        rememberLocalSignature(target)
+                    }
+                    commitEntries(allEntries+e)
+                }else if(item!=null){
+                    check(items(group).none { it.id==item.id })
+                    val updated=_lists.value+(group to (items(group)+item))
+                    saveLists(updated)
+                    _lists.value=updated
+                }
+            }
+            if(folder!=null)removeCopy(folder,target)
+            if(folder==null && !release){
+                if(e!=null){
+                    commitEntries(allEntries.filterNot { it.id==target })
+                    val f=signatureFile(target)
+                    if(f!=null)check(f.delete())
+                    edit.putStringSet("drawnHere",drawnHere()-target)
+                        .putStringSet("sigUploaded",sigUploaded-target)
+                        .putStringSet("signatureDownloads",signatureDownloads.filterNot { it.startsWith("$target|") }.toSet())
+                }else if(item!=null){
+                    val updated=_lists.value+(group to items(group).filterNot { it.id==item.id })
+                    saveLists(updated)
+                    _lists.value=updated
+                }
+                edit.putLong("syncCursor",0L)
+                    .putStringSet("rejectedEntries",rejectedEntries-target)
+                    .putStringSet("rejectedItems",rejectedItems-target)
+            }
+            if(folder==null || release){
+                edit.putStringSet("pendingV3",if(release)pending()+target else pending()-target)
+                    .putStringSet("abandonedUploads",abandoned()-target)
+                    .putStringSet("localOnlyEntryIds",localOnlyEntryIds-target)
+                    .putStringSet("localOnlyItemKeys",localOnlyItemKeys-target)
+                    .putStringSet("testReview",reviewKeys-key-target)
+            }else edit.putStringSet("testReview",reviewKeys-key)
+            check(edit.commit())
+        }
+    }
+
     private val reviewKeys get()=prefs.getStringSet("testReview",emptySet()).orEmpty()
     val reviewCount get()=(reviewKeys + localOnlyEntryIds + localOnlyItemKeys).size +
         prefs.getStringSet("testReviewReports",emptySet()).orEmpty().size

@@ -116,6 +116,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         syncStatus="Lokal behalten · 已保留本地内容"
     }
 
+    var reviewBusy by mutableStateOf(false)
+        private set
+
+    internal fun resolveReviews(rows:List<Store.Review>,release:Boolean,done:(Boolean)->Unit) {
+        if(syncBusy || reviewBusy || store.inSession || !paired || rows.isEmpty())return
+        reviewBusy=true
+        syncBusy=true
+        viewModelScope.launch {
+            var ok=false
+            try {
+                withContext(Dispatchers.IO){ store.resolveReviews(rows,release) }
+                ok=true
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){ /* Keep unresolved rows for a fresh review. */ }
+            finally {
+                archiveTick++
+                syncBusy=false
+                reviewBusy=false
+                done(ok)
+            }
+            if(ok && release)syncSoon()
+        }
+    }
+
     fun syncNowManual() {
         viewModelScope.launch { runSync(true) }
     }
