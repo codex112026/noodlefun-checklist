@@ -82,7 +82,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var pendingApproval by mutableStateOf(store.activationPending)
         private set
-    var testMode: Boolean by mutableStateOf(store.permissionTestMode)
+    var testMode: Boolean by mutableStateOf(store.inSession)
         private set
     var syncBusy by mutableStateOf(false)
         private set
@@ -124,6 +124,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (syncBusy || !store.syncConfigured || store.activationPending) return
         syncBusy = true
         lastSyncAttempt = System.currentTimeMillis()
+        val previousSession=store.testSessionId
+        val previousRelease=store.releaseId
         try {
             val r = syncManager.syncNow()
             syncStatus = if(r.rejected+r.archiveConflicts+r.signatureUploads+r.signatureDownloads>0) {
@@ -139,7 +141,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (!store.syncConfigured) paired = false
             syncStatus = "Fehler: " + (e.message ?: e.javaClass.simpleName)
         } finally {
-            testMode = store.permissionTestMode
+            if(previousSession!=store.testSessionId || previousRelease!=store.releaseId){
+                editingId=null
+                editingForm=null
+                clearPdf()
+                if(!store.inSession){
+                    testDrafts.clear()
+                    checkArchive()
+                    syncSoon()
+                }
+            }
+            testMode = store.inSession
             syncBusy = false
         }
     }
@@ -157,7 +169,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 syncStatus = "Fehler: " + (e.message ?: e.javaClass.simpleName)
             } finally {
-                testMode = store.permissionTestMode
+                testMode = store.inSession
                 syncBusy = false
             }
             if (paired) runSync(true)
@@ -173,7 +185,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 syncStatus=if(paired)"Aktiviert ✓ · 激活成功" else "Wartet auf Freigabe · 等待管理员授权"
             }catch(e:CancellationException){throw e}
             catch(e:Exception){syncStatus=e.message.orEmpty()}
-            finally{pendingApproval=store.activationPending;testMode=store.permissionTestMode;syncBusy=false}
+            finally{pendingApproval=store.activationPending;testMode=store.inSession;syncBusy=false}
             if(paired)runSync(true)
         }
     }
@@ -224,7 +236,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // ---------- Entwuerfe ----------
 
     private val draftMap = mutableStateMapOf<String, String>()
-    fun draft(formId: String): FormDraft = FormDraft(draftMap, "$formId|")
+    private val testDrafts = mutableStateMapOf<String,String>()
+    fun draft(formId: String): FormDraft = FormDraft(if(store.inSession)testDrafts else draftMap, "$formId|")
 
     // ---------- Bearbeiten ----------
 
@@ -317,20 +330,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val outs = ArrayList<java.io.File>()
         viewModelScope.launch {
             try {
-                val dir = Archive.manualDir(app)
+                val session=store.testSessionId
                 val files = withContext(Dispatchers.Default) {
-                    if (combined && formIds.size > 1) {
-                        val out = java.io.File(dir, Reports.combinedFileName(range.tag))
-                        outs.add(out)
-                        listOf(Reports.createMulti(app, store, formIds, range, out))
-                    } else {
-                        formIds.map { id ->
-                            val out = java.io.File(dir, Reports.manualFileName(id, range.tag))
+                    synchronized(store) {
+                        check(store.testSessionId==session)
+                        val dir=store.exportDirectory(Archive.manualDir(app))
+                        if (combined && formIds.size > 1) {
+                            val out = java.io.File(dir, Reports.combinedFileName(range.tag))
                             outs.add(out)
-                            Reports.create(app, store, id, range, out)
+                            listOf(Reports.createMulti(app, store, formIds, range, out))
+                        } else {
+                            formIds.map { id ->
+                                val out = java.io.File(dir, Reports.manualFileName(id, range.tag))
+                                outs.add(out)
+                                Reports.create(app, store, id, range, out)
+                            }
                         }
                     }
                 }
+                if(store.testSessionId!=session)return@launch
                 pdfFiles = files
                 archiveTick++
                 toast("PDF erstellt ✓ · PDF已生成")
@@ -342,8 +360,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 pdfError = e.javaClass.simpleName + ": " + (e.message ?: "") + "\n" +
                     e.stackTrace.take(4).joinToString("\n") { "  at " + it.fileName + ":" + it.lineNumber }
                 toast("PDF-Fehler · PDF生成失败")
-            }
-            pdfBusy = false
+            } finally { pdfBusy=false }
         }
     }
 

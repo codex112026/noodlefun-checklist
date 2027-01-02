@@ -33,9 +33,10 @@ object Archive {
      * Erstellt fehlende Monatsberichte aller abgeschlossenen Monate (je Formular mit Eintraegen).
      * Ein vorhandener Bericht wird nie ueberschrieben. Gibt die Anzahl neu erstellter Berichte zurueck.
      */
-    fun catchUp(context: Context, store: Store): Int {
+    fun catchUp(context: Context, store: Store): Int = synchronized(store) {
+        if(store.inSession)return@synchronized 0
         val now = YearMonth.now(Tz.vienna)
-        val pairs = store.entries.value
+        val pairs = store.entries.value.filterNot { store.isLocalOnlyEntry(it.id) }
             .map { YearMonth.from(it.timeMillis.toLocalDate()) to it.formId }
             .distinct()
             .filter { it.first < now }
@@ -51,6 +52,6 @@ object Archive {
                 file.delete()
             }
         }
-        return created
+        created
     }
 }

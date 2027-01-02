@@ -60,7 +60,7 @@ object Reports {
     }
 
     private fun fill(context: Context, b: PdfBuilder, store: Store, formId: String, range: DateRange) {
-        val entries = store.entries.value
+        val entries = store.entries.value.filter { store.inSession || !store.isLocalOnlyEntry(it.id) }
             .filter { it.formId == formId && it.timeMillis >= range.from && it.timeMillis < range.to }
             .sortedBy { it.timeMillis }
         val lists = store.lists.value

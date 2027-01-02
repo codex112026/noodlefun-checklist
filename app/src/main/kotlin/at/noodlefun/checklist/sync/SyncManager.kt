@@ -46,7 +46,7 @@ class SyncManager(private val context: Context, private val store: Store) {
             store.permissionCanFill = p.optBoolean("canFill", true)
             store.permissionCanEdit = p.optBoolean("canEdit", true)
             store.permissionCanManageForms = p.optBoolean("canManageForms", false)
-            store.permissionTestMode = p.optBoolean("testMode", false)
+            if(!store.inSession)store.permissionTestMode = p.optBoolean("testMode", false)
             val forms = p.optJSONArray("visibleForms")
             if (forms != null) store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
         }
@@ -56,7 +56,7 @@ class SyncManager(private val context: Context, private val store: Store) {
         store.syncUrl = base
         store.syncToken = token
         store.syncCursor = 0L
-        if (store.permissionTestMode) store.beginTestMode()
+        if (store.permissionTestMode && !store.pendingTestQuarantineAck) store.beginTestMode()
     }
 
     suspend fun checkActivation(): Boolean = withContext(Dispatchers.IO) {
@@ -74,10 +74,9 @@ class SyncManager(private val context: Context, private val store: Store) {
         store.permissionCanFill=p.optBoolean("canFill")
         store.permissionCanEdit=p.optBoolean("canEdit")
         store.permissionCanManageForms=p.optBoolean("canManageForms")
-        store.permissionTestMode=p.optBoolean("testMode")
+        if(p.optBoolean("testMode"))store.beginTestMode()
         val forms=p.getJSONArray("visibleForms")
         store.permissionVisibleForms=(0 until forms.length()).map{forms.getString(it)}.toSet()
-        if(store.permissionTestMode)store.beginTestMode()
         store.activationPending=false
         true
     }
@@ -92,6 +91,38 @@ class SyncManager(private val context: Context, private val store: Store) {
 
     // ---------- Abgleich ----------
 
+    private fun acknowledgeTestExit(base:String,token:String):SyncResult {
+        store.requireSameOwner()
+        val body=JSONObject().put("since",store.syncCursor).put("completeTestQuarantine",true)
+            .put("entries",JSONArray()).put("items",JSONArray())
+        val response=request("POST","$base/api/sync",token,body.toString().toByteArray(),"application/json")
+        if(response.code!=200)throw SyncException(errorText(response))
+        val ack=JSONObject(String(response.body))
+        val p=ack.getJSONObject("permissions")
+        val forms=p.getJSONArray("visibleForms")
+        val visible=(0 until forms.length()).map { forms.getString(it) }.toSet()
+        val items=parseItems(ack.getJSONArray("items"))
+        synchronized(store) {
+            if(store.syncToken!=token || store.syncUrl!=base)throw SyncException("Gerät geändert · 设备已变化")
+            store.permissionCanView=p.getBoolean("canView")
+            store.permissionCanFill=p.getBoolean("canFill")
+            store.permissionCanEdit=p.getBoolean("canEdit")
+            store.permissionCanManageForms=p.getBoolean("canManageForms")
+            store.permissionVisibleForms=visible
+            if(ack.getBoolean("testMode") && p.getBoolean("testMode")){
+                store.beginTestMode()
+                store.applyTestItems(items)
+            } else {
+                if(!ack.optBoolean("testQuarantineReleased") || ack.getBoolean("testMode") ||
+                    p.getBoolean("testMode") || ack.optBoolean("testDataQuarantined"))
+                    throw SyncException("Isolation nicht bestätigt · 尚未确认退出测试")
+                store.released(items)
+            }
+            store.lastSyncAt=System.currentTimeMillis()
+        }
+        return SyncResult(0,0,items.size)
+    }
+
     suspend fun syncNow(): SyncResult = withContext(Dispatchers.IO) {
         if (!store.syncConfigured || store.activationPending) throw SyncException("Nicht aktiviert. · 尚未激活。")
         val base = store.syncUrl
@@ -99,26 +130,14 @@ class SyncManager(private val context: Context, private val store: Store) {
         val started = System.currentTimeMillis()
 
         // Finish the server-side quarantine using an empty, dedicated handshake request.
-        // Never reuse a precomputed upload batch from before the quarantine response.
-        if (store.pendingTestQuarantineAck) {
-            val ackBody = JSONObject().put("since", store.syncCursor).put("completeTestQuarantine", true)
-            val ack = request("POST", "$base/api/sync", token, ackBody.toString().toByteArray(), "application/json")
-            if (ack.code != 200) throw SyncException(errorText(ack))
-            val ackJson = JSONObject(String(ack.body))
-            if (!ackJson.optBoolean("testQuarantineReleased", false)) {
-                throw SyncException("Testdaten-Isolation noch nicht bestätigt. Bitte erneut synchronisieren. · 测试数据隔离尚未确认，请重试同步。")
-            }
-            store.applyTestItems(parseItems(ackJson.getJSONArray("items")), restore = true)
-            store.syncCursor = 0L
-            store.lastPush = System.currentTimeMillis()
-            store.pendingTestQuarantineAck = false
-            store.lastSyncAt = System.currentTimeMillis()
-            return@withContext SyncResult(0, 0, 0)
-        }
+        store.resumeCleanup()
+        store.requireSameOwner()
+        if(store.pendingTestQuarantineAck || store.testPhase.value=="WAIT_ACK")
+            return@withContext acknowledgeTestExit(base,token)
 
-        if (!store.permissionTestMode) store.migratePending()
-        val pushEntries = if (store.permissionTestMode) emptyList() else store.entriesToPush()
-        val pushItems = if (store.permissionTestMode) emptyList() else store.itemsToPush()
+        if (!store.inSession) store.migratePending()
+        val pushEntries = if (store.inSession) emptyList() else store.entriesToPush()
+        val pushItems = if (store.inSession) emptyList() else store.itemsToPush()
 
         var since = store.syncCursor
         val entryChunks = pushEntries.chunked(200)
@@ -148,31 +167,21 @@ class SyncManager(private val context: Context, private val store: Store) {
             }
             if (res.code != 200) throw SyncException(errorText(res))
             val o = JSONObject(String(res.body))
-            o.optJSONObject("permissions")?.let { p ->
+            if(store.syncToken!=token || store.syncUrl!=base)throw SyncException("Gerät geändert · 设备已变化")
+            o.getJSONObject("permissions").let { p ->
                 store.permissionCanView = p.optBoolean("canView", true)
                 store.permissionCanFill = p.optBoolean("canFill", true)
                 store.permissionCanEdit = p.optBoolean("canEdit", true)
                 store.permissionCanManageForms = p.optBoolean("canManageForms", false)
-                val nextTestMode = p.optBoolean("testMode", o.optBoolean("testMode", false))
-                if (store.permissionTestMode && !nextTestMode) {
-                    // Keep only test-period changes local forever; unchanged central records remain editable after test mode.
-                    store.finishTestMode()
-                    store.archiveUploaded = Archive.listAuto(context).map { archiveKey(it) }.toSet()
-                } else if (!store.permissionTestMode && nextTestMode) {
+                val nextTestMode = p.getBoolean("testMode")
+                val forms = p.getJSONArray("visibleForms")
+                store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
+                if(nextTestMode) {
                     store.beginTestMode()
+                } else if(o.optBoolean("testDataQuarantined") || store.inSession) {
+                    store.waitForRelease()
+                    return@withContext acknowledgeTestExit(base,token)
                 }
-                if (o.optBoolean("testDataQuarantined", false)) {
-                    if (store.permissionTestMode) store.finishTestMode() else store.freezePendingLocalData()
-                    store.archiveUploaded = Archive.listAuto(context).map { archiveKey(it) }.toSet()
-                    store.permissionTestMode = false
-                    store.pendingTestQuarantineAck = true
-                    // Abort this entire multi-batch run. No remaining precomputed chunk may be sent.
-                    store.lastSyncAt = System.currentTimeMillis()
-                    return@withContext SyncResult(0, 0, 0)
-                }
-                store.permissionTestMode = nextTestMode
-                val forms = p.optJSONArray("visibleForms")
-                if (forms != null) store.permissionVisibleForms = (0 until forms.length()).map { forms.getString(it) }.toSet()
             }
 
             if (!store.permissionTestMode) {
@@ -296,6 +305,7 @@ class SyncManager(private val context: Context, private val store: Store) {
         for(f in Archive.listAuto(context)) {
             if(!ARCHIVE_NAME.matches(f.name))continue
             val key=archiveKey(f)
+            if(!store.canSyncReport(key))continue
             if(f.name in deletedOnServer){
                 // Only delete a previously confirmed identical local PDF.
                 if(key in uploaded) f.delete() else conflicts++

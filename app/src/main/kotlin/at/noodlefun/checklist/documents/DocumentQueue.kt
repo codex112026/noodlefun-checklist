@@ -190,14 +190,15 @@ internal class DocumentQueue(private val context: Context) {
         it.optBoolean("eligible") && !it.optString("owner").startsWith("test-") &&
           (it.optString("status")=="quarantine" || (it.optString("status")=="pending" && it.optString("owner")!=owner))
     }
-    fun requeue(id:String,owner:String,destination:String,confirmDestinationChange:Boolean=false):Boolean = synchronized(lock){
+    fun requeue(id:String,owner:String,destination:String,confirmDestinationChange:Boolean=false,releaseId:String=""):Boolean = synchronized(lock){
         require(owner.isNotBlank()&&!owner.startsWith("test-"))
         val pair=entries().firstOrNull{it.second.optString("id")==id}?:return@synchronized false
         val (meta,j)=pair
         if(!mayRecoverDocument(j.optBoolean("eligible"),j.optString("status"),j.optString("owner"),owner,j.optString("destination"),destination) && !(confirmDestinationChange && j.optBoolean("eligible") && j.optString("owner")==owner && j.optString("status")=="quarantine" && j.optString("lastError")=="destination_changed" && destination.isNotBlank()))return@synchronized false
         val f=spool(id)
         if(!f.isFile||shaFile(f)!=j.optString("sha256"))return@synchronized false
-        j.put("owner",owner).put("destination",destination).put("status","pending").remove("lastError")
+        j.put("owner",owner).put("destination",destination).put("status","pending")
+            .put("reviewedAfterTest",releaseId).remove("lastError")
         meta.writeJson(j)
         true
     }

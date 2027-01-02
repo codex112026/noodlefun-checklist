@@ -1,6 +1,8 @@
 package at.noodlefun.checklist.data
 
 import android.content.Context
+import android.util.AtomicFile
+import at.noodlefun.checklist.documents.*
 import android.graphics.Bitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,13 +16,30 @@ import java.util.UUID
  * Lokale Datenhaltung (JSON-Dateien im App-Speicher, funktioniert offline).
  * Eintraege werden nach dem Speichern nicht mehr geaendert; Korrekturen sind neue Eintraege.
  */
-class Store(context: Context) {
+class Store(context: Context, private val background:Boolean=false) {
 
     private val prefs = context.getSharedPreferences("checklist", Context.MODE_PRIVATE)
     private val dir: File = context.filesDir
-    private val entriesFile = File(dir, "entries.json")
-    private val listsFile = File(dir, "lists.json")
+    // The originals are the immutable baseline. Test changes go to a private overlay.
+    private val journal = AtomicFile(File(dir,"test-session.json"))
+    @Volatile private var session:JSONObject? = if(background) null else try {
+        JSONObject(String(journal.readFully()))
+    } catch (_:java.io.FileNotFoundException) { null }
+    private fun overlay(j:JSONObject) = File(dir,"test-session-"+UUID.fromString(j.getString("id")))
+    private var restoring=false
+    private fun workingFile(name:String):File {
+        if(restoring)return File(dir,name)
+        val temp=session?.let { File(overlay(it),name) }
+        return temp?.takeIf { it.exists() } ?: File(dir,name)
+    }
+    private fun target(name:String)=if(restoring) File(dir,name) else File(session?.let { overlay(it) } ?: dir,name)
+    private val entriesFile get()=workingFile("entries.json")
+    private val listsFile get()=workingFile("lists.json")
     private val sigDir = File(dir, "signatures").apply { mkdirs() }
+    private val state=MutableStateFlow(session?.optString("phase").orEmpty())
+    val testPhase=state.asStateFlow()
+    val inSession get()=(background && journal.baseFile.exists()) || state.value.isNotEmpty() || permissionTestMode || pendingTestQuarantineAck
+    private val app=context.applicationContext
 
     /** Alle Eintraege inkl. geloeschter (Markierung fuer die Synchronisierung). */
     private var allEntries: List<Entry> = loadEntries()
@@ -34,17 +53,22 @@ class Store(context: Context) {
     val lists: StateFlow<Map<String, List<ManagedItem>>> = _lists.asStateFlow()
 
     var lastName: String
-        get() = prefs.getString("lastName", "") ?: ""
-        set(v) { prefs.edit().putString("lastName", v).apply() }
+        get() = session?.optString("name") ?: prefs.getString("lastName", "") ?: ""
+        set(v) {
+            val j=session
+            if(j==null) prefs.edit().putString("lastName",v).apply()
+            else persist(j.put("name",v))
+        }
 
     // ---------- Eintraege ----------
 
     @Synchronized
     fun addEntry(formId: String, values: Map<String, String>, name: String, signature: Bitmap?): Entry {
         val id = UUID.randomUUID().toString()
+        beforeChange(id,signature!=null)
         if (signature != null) {
-            File(sigDir, "$id.png").outputStream().use { check(signature.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            rememberLocalSignature(id)
+            signatureTarget(id).outputStream().use { check(signature.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            if(session==null) rememberLocalSignature(id)
         }
         val now = System.currentTimeMillis()
         val entry = Entry(id, formId, now, values, name.trim(), updatedAt = now)
@@ -59,9 +83,10 @@ class Store(context: Context) {
     @Synchronized
     fun updateEntry(id: String, values: Map<String, String>, name: String, signature: Bitmap?) {
         val old = allEntries.firstOrNull { it.id == id && !it.deleted } ?: return
+        beforeChange(id,signature!=null)
         if (signature != null) {
-            File(sigDir, "$id.png").outputStream().use { check(signature.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            rememberLocalSignature(id)
+            signatureTarget(id).outputStream().use { check(signature.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            if(session==null) rememberLocalSignature(id)
 
         }
         val now = System.currentTimeMillis()
@@ -78,13 +103,20 @@ class Store(context: Context) {
     @Synchronized
     fun deleteEntry(id: String) {
         val now = System.currentTimeMillis()
-        File(sigDir, "$id.png").delete()
+        beforeChange(id,true)
+        signatureTarget(id).delete()
         markPending(id)
         commitEntries(allEntries.map { if (it.id == id) it.copy(deleted = true, updatedAt = maxOf(now, it.updatedAt + 1)) else it })
         onChange?.invoke()
     }
 
-    fun signatureFile(entryId: String): File? = File(sigDir, "$entryId.png").takeIf { it.exists() }
+    private fun signatureTarget(id:String):File {
+        require('/' !in id && '\\' !in id)
+        return File(session?.let { overlay(it) } ?: sigDir,"$id.png")
+    }
+    fun signatureFile(entryId: String): File? =
+        (if(session?.getJSONObject("signatures")?.has(entryId)==true) signatureTarget(entryId)
+         else File(sigDir,"$entryId.png")).takeIf { it.isFile }
 
 
     private fun commitEntries(list: List<Entry>) {
@@ -102,9 +134,9 @@ class Store(context: Context) {
 
     @Synchronized
     fun saveItem(key: String, item0: ManagedItem) {
+        beforeChange("$key:${item0.id}")
         markPending("$key:${item0.id}")
         val item = item0.copy(updatedAt = maxOf(System.currentTimeMillis(), (items(key).find{it.id==item0.id}?.updatedAt ?: 0L)+1))
-        if (permissionTestMode || pendingTestQuarantineAck) localOnlyItemKeys = localOnlyItemKeys + "$key:${item.id}"
         val current = _lists.value[key].orEmpty()
         val updated = if (current.any { it.id == item.id }) {
             current.map { if (it.id == item.id) item else it }
@@ -123,8 +155,8 @@ class Store(context: Context) {
      */
     @Synchronized
     fun deleteItem(key: String, id: String) {
+        beforeChange("$key:$id")
         markPending("$key:$id")
-        if (permissionTestMode || pendingTestQuarantineAck) localOnlyItemKeys = localOnlyItemKeys + "$key:$id"
         val now = System.currentTimeMillis()
         val current = _lists.value[key].orEmpty()
         val updated = current.map {
@@ -190,32 +222,251 @@ class Store(context: Context) {
         } catch (_: Exception) { emptyMap() }
     }
 
-    private fun writeVersionMap(key: String, map: Map<String, Long>) {
-        val o = JSONObject(); map.forEach { (k, v) -> o.put(k, v) }
-        prefs.edit().putString(key, o.toString()).apply()
+    private val reviewKeys get()=prefs.getStringSet("testReview",emptySet()).orEmpty()
+    val reviewCount get()=(reviewKeys + localOnlyEntryIds + localOnlyItemKeys).size +
+        prefs.getStringSet("testReviewReports",emptySet()).orEmpty().size
+    fun isLocalOnlyEntry(id:String)=id in localOnlyEntryIds || id in reviewKeys
+    val testSessionId get()=session?.getString("id")
+    fun requireSameOwner() {
+        val j=session ?: return
+        check(j.getString("owner")==ownerFor(this)) { "Testgerät geändert · 设备身份已变化，测试会话保留待核对" }
+    }
+    fun exportDirectory(normal:File):File {
+        val id=testSessionId ?: return normal
+        return File(normal,"isolated/$id/"+UUID.randomUUID()).apply { check(mkdirs()) }
+    }
+    val formalCutoff get()=lastPush
+    fun canSyncReport(key:String)=key !in prefs.getStringSet("testReviewReports",emptySet()).orEmpty()
+    fun hasRelease(owner:String)=prefs.getString("releaseOwner",null)==owner
+    val releaseId get()=prefs.getString("lastRelease","").orEmpty()
+    fun needsDocumentReview(owner:String,created:Long,destination:String,current:String):Boolean {
+        if(!hasRelease(owner) || created>prefs.getLong("releasedAt",0))return false
+        return created<=0 || created>=prefs.getLong("releaseCutoff",0) || destination!=current
     }
 
-    fun freezePendingLocalData() {
-        localOnlyEntryIds = localOnlyEntryIds + allEntries.filter { it.updatedAt > lastPush }.map { it.id }
-        localOnlyItemKeys = localOnlyItemKeys + _lists.value.flatMap { (key, items) -> items.filter { it.updatedAt > lastPush }.map { "$key:${it.id}" } }
+    private fun persist(j:JSONObject) {
+        journal.writeJson(j)
+        check(JSONObject(String(journal.readFully())).getString("phase")==j.getString("phase"))
+        session=j
+        state.value=j.getString("phase")
     }
 
+    private fun hold(keys:Set<String>) {
+        if(keys.isNotEmpty())check(prefs.edit().putStringSet("testReview",reviewKeys+keys).commit())
+    }
+
+    // Only the last confirmed formal sync provides a lower bound for offline changes.
+    private fun freezePendingLocalData() {
+        val cutoff=formalCutoff
+        val uncertain=allEntries.filter { (cutoff<=0 || it.updatedAt>=cutoff) && it.id in pending() }.map { it.id } +
+            _lists.value.flatMap { (k,list)->list.filter { (cutoff<=0 || it.updatedAt>=cutoff) && "$k:${it.id}" in pending() }
+                .map { "$k:${it.id}" } }
+        hold(uncertain.toSet())
+    }
+
+    @Synchronized
     fun beginTestMode() {
-        prefs.edit().remove("testRemoteItems").apply()
+        val j=session
+        if(j!=null) {
+            check(j.getString("phase")!="CLEANING")
+            check(j.getString("owner")==ownerFor(this))
+            if(j.getString("phase")!="ACTIVE"){
+                retainUncertain(j)
+                persist(JSONObject(j.toString()).put("phase","ACTIVE")
+                    .put("uncertain",JSONObject()).put("round",j.optInt("round")+1))
+            }
+        } else {
+            openSession("ACTIVE",false)
+        }
+        check(prefs.edit().putBoolean("permissionTestMode",true).putBoolean("pendingTestQuarantineAck",false).commit())
+    }
+
+    private fun openSession(phase:String, legacy:Boolean) {
+        val id=UUID.randomUUID().toString()
+        val j=JSONObject().put("id",id).put("phase",phase).put("owner",ownerFor(this))
+            .put("name",lastName).put("legacy",legacy).put("cutoff",formalCutoff)
+            .put("signatures",JSONObject()).put("versions",JSONObject()).put("changes",JSONObject())
+            .put("uncertain",JSONObject())
+        check(overlay(j).mkdirs())
+        if(legacy){
+            // Older versions could generate mixed monthly reports. Retain the files
+            // and keep suspect versions out of uploads, without inventing receipts.
+            val disputed=at.noodlefun.checklist.pdf.Archive.listAuto(app)
+                .filter { it.lastModified()>=formalCutoff }
+                .map { it.name+"\n"+shaFile(it) }.toSet()-archiveUploaded
+            val held=prefs.getStringSet("testReviewReports",emptySet()).orEmpty()
+            check(prefs.edit().putStringSet("testReviewReports",held+disputed).commit())
+        }
+        if(!legacy && !permissionTestMode && !pendingTestQuarantineAck)migratePending()
         freezePendingLocalData()
-        writeVersionMap("testBaselineEntries", allEntries.associate { it.id to it.updatedAt })
-        writeVersionMap("testBaselineItems", _lists.value.flatMap { (key, items) -> items.map { "$key:${it.id}" to it.updatedAt } }.toMap())
+        persist(j)
     }
 
-    fun finishTestMode() {
-        val baseEntries = readVersionMap("testBaselineEntries")
-        val baseItems = readVersionMap("testBaselineItems")
-        localOnlyEntryIds = localOnlyEntryIds + allEntries.filter { baseEntries[it.id] == null || it.updatedAt != baseEntries[it.id] }.map { it.id }
-        localOnlyItemKeys = localOnlyItemKeys + _lists.value.flatMap { (key, items) -> items.filter { baseItems["$key:${it.id}"] == null || it.updatedAt != baseItems["$key:${it.id}"] }.map { "$key:${it.id}" } }
-        prefs.edit().remove("testBaselineEntries").remove("testBaselineItems").apply()
+    @Synchronized
+    fun waitForRelease() {
+        val j=session
+        if(j==null) openSession("WAIT_ACK",false)
+        else if(j.getString("phase")!="CLEANING")persist(JSONObject(j.toString()).put("phase","WAIT_ACK"))
+        check(prefs.edit().putBoolean("pendingTestQuarantineAck",true).commit())
     }
 
-    fun isLocalOnlyEntry(id: String): Boolean = id in localOnlyEntryIds
+    private fun beforeChange(key:String, signature:Boolean=false) {
+        val j=session ?: return
+        val phase=j.getString("phase")
+        j.getJSONObject("changes").put(key,true)
+        if(phase!="ACTIVE")j.getJSONObject("uncertain").put(key,true)
+        check(overlay(j).isDirectory || overlay(j).mkdirs())
+        if(signature){
+            require('/' !in key && '\\' !in key)
+            j.getJSONObject("signatures").put(key,true)
+        }
+        persist(j)
+    }
+
+    private fun mergeLists(base:Map<String,List<ManagedItem>>, remote:List<Pair<String,ManagedItem>>, protectedKeys:Set<String>):Map<String,List<ManagedItem>> {
+        val all=base.toMutableMap()
+        for((k,item) in remote) {
+            if("$k:${item.id}" in protectedKeys)continue
+            val list=all[k].orEmpty()
+            all[k]=if(list.any { it.id==item.id })list.map { if(it.id==item.id)item else it } else list+item
+        }
+        return all
+    }
+
+    @Synchronized
+    fun released(remote:List<Pair<String,ManagedItem>>) {
+        val j=session ?: return
+        check(j.getString("phase")=="WAIT_ACK" && j.getString("owner")==ownerFor(this))
+        val ack=JSONArray()
+        for((k,item) in remote)ack.put(JSONObject().put("key",k).put("id",item.id)
+            .put("name",item.name).put("attrs",JSONObject(item.attrs)).put("active",item.active).put("u",item.updatedAt))
+        persist(JSONObject(j.toString()).put("ack",ack).put("phase","CLEANING"))
+        resumeCleanup()
+    }
+
+    // Protect ambiguous writes separately, before discarding the test overlay.
+    private fun retainUncertain(j:JSONObject) {
+        val uncertain=j.getJSONObject("uncertain").keys().asSequence().toSet()
+        if(uncertain.isEmpty())return
+        val batch=j.getString("id")+"-"+j.optInt("round")
+        val dest=File(dir,"review-"+batch).apply { mkdirs() }
+        val root=overlay(j)
+        val rows=File(root,"entries.json")
+        if(rows.exists()){
+            val arr=JSONArray(rows.readText())
+            val kept=JSONArray()
+            for(i in 0 until arr.length()){
+                val e=arr.getJSONObject(i)
+                if(e.getString("id") in uncertain)kept.put(e)
+            }
+            writeAtomic(File(dest,"entries.json"),kept.toString())
+        }
+        val lists=File(root,"lists.json")
+        if(lists.exists()){
+            val obj=JSONObject(lists.readText())
+            val kept=JSONObject()
+            for(k in obj.keys()){
+                val arr=obj.getJSONArray(k)
+                for(i in 0 until arr.length()){
+                    val row=arr.getJSONObject(i)
+                    if(k+":"+row.getString("id") in uncertain)kept.accumulate(k,row)
+                }
+            }
+            writeAtomic(File(dest,"lists.json"),kept.toString())
+        }
+        for(id in j.getJSONObject("signatures").keys())if(id in uncertain){
+            val f=File(root,"$id.png")
+            if(f.isFile){
+                val out=AtomicFile(File(dest,f.name))
+                val stream=out.startWrite()
+                try {
+                    f.inputStream().use { it.copyTo(stream) }
+                    out.finishWrite(stream)
+                } catch(e:Exception){ out.failWrite(stream);throw e }
+                check(shaFile(f)==shaFile(out.baseFile))
+            }
+        }
+        hold(uncertain.map { "review:"+batch+":"+it }.toSet())
+    }
+
+    @Synchronized
+    fun resumeCleanup() {
+        val j=session ?: return
+        if(j.getString("phase")!="CLEANING")return
+        requireSameOwner()
+        val ack=j.getJSONArray("ack")
+        val remote=(0 until ack.length()).map { i ->
+            val o=ack.getJSONObject(i)
+            val a=o.getJSONObject("attrs")
+            o.getString("key") to ManagedItem(o.getString("id"),o.getString("name"),
+                a.keys().asSequence().associateWith { a.getString(it) },o.getBoolean("active"),o.getLong("u"))
+        }
+        retainUncertain(j)
+        // Keep the journal until all durable writes succeed. The formal files have
+        // never received changes made through the session.
+        restoring=true
+        try {
+            var entries=loadEntries()
+            var lists=loadLists()
+            if(j.optBoolean("legacy") && prefs.getString("lastRelease",null)!=j.getString("id")){
+                val old=readVersionMap("testBaselineEntries")
+                val items=readVersionMap("testBaselineItems")
+                val central=remote.map { (k,r)->"$k:${r.id}" }.toSet()+readVersionMap("testRemoteItems").keys
+                val changed=mutableSetOf<String>()
+                val known=old.isNotEmpty() || prefs.getString("testBaselineEntries",null)=="{}"
+                val fresh=entries.filter { known && it.id in localOnlyEntryIds && it.id !in old && it.id !in pending() && it.id !in reviewKeys }.map { it.id }.toSet()
+                for(e in entries)if(e.id !in fresh && old[e.id]!=e.updatedAt)changed.add(e.id)
+                lists=lists.mapValues { (k,rows)->rows.filter { r->
+                    val key="$k:${r.id}"
+                    val remove=items.isNotEmpty() && key in localOnlyItemKeys && key !in items && key !in central && key !in pending() && key !in reviewKeys
+                    if(!remove && items[key]!=r.updatedAt && key !in central)changed.add(key)
+                    !remove
+                } }
+                hold(changed)
+                if(fresh.isNotEmpty()){
+                    for(id in fresh)if(runCatching { UUID.fromString(id) }.isSuccess){
+                        val f=File(sigDir,"$id.png")
+                        check(!f.exists() || f.delete())
+                    }
+                    entries=entries.filterNot { it.id in fresh }
+                    saveEntries(entries)
+                }
+                if(fresh.isNotEmpty())check(prefs.edit()
+                    .putStringSet("localOnlyEntryIds",localOnlyEntryIds-fresh)
+                    .putStringSet("drawnHere",drawnHere()-fresh).commit())
+
+            }
+            val merged=mergeLists(lists,remote,pending()+abandoned()+localOnlyItemKeys+reviewKeys)
+            saveLists(merged)
+            val root=overlay(j)
+            val draft=j.optString("draft")
+            if(draft.matches(Regex("test-[a-f0-9]{64}"))){
+                val queue=DocumentQueue(app)
+                val file=queue.pendingDraft(draft)
+                if(file!=null && shaFile(file)==j.optString("draftHash"))queue.discardDraft(draft)
+            }
+            check(!root.exists() || root.deleteRecursively())
+            check(prefs.edit().remove("testBaselineEntries").remove("testBaselineItems").remove("testRemoteItems")
+                .putBoolean("permissionTestMode",false).putBoolean("pendingTestQuarantineAck",false)
+                .putLong("syncCursor",0L).putString("lastRelease",j.getString("id"))
+                .putString("releaseOwner",j.getString("owner")).putLong("releaseCutoff",j.getLong("cutoff"))
+                .putLong("releasedAt",System.currentTimeMillis()).commit())
+            journal.delete()
+            check(!journal.baseFile.exists())
+            session=null
+            allEntries=entries
+            _entries.value=entries.filterNot { it.deleted }
+            _lists.value=merged
+            state.value=""
+        } finally { restoring=false }
+    }
+
+    @Synchronized
+    fun noteDraft(owner:String,hash:String) {
+        val j=session ?: return
+        if(state.value=="ACTIVE" && owner=="test-"+j.getString("owner"))
+            persist(j.put("draft",owner).put("draftHash",hash))
+    }
 
     var permissionTestMode: Boolean
         get() = prefs.getBoolean("permissionTestMode", false)
@@ -260,6 +511,7 @@ class Store(context: Context) {
 
     @Synchronized
     fun restartSyncState() {
+        if(inSession)return
         check(prefs.edit().remove("syncCursor").remove("lastPush").remove("pendingV3")
             .remove("pendingMigrated").remove("rejectedEntries").remove("rejectedItems")
             .remove("signatureDownloads").remove("archiveUploaded")
@@ -268,7 +520,7 @@ class Store(context: Context) {
 
     @Synchronized
     fun resetSync() {
-        if (permissionTestMode) finishTestMode()
+        if (session!=null && state.value!="CLEANING") waitForRelease()
         restartSyncState()
         prefs.edit().remove("syncUrl").remove("syncToken").remove("syncCursor").remove("lastPush")
             .remove("activationPending").remove("activationDeviceId").remove("lastSyncAt").apply()
@@ -278,10 +530,7 @@ class Store(context: Context) {
     fun pendingEntry(id:String) = id in pending() || id in abandoned()
     private fun pending() = prefs.getStringSet("pendingV3", emptySet()).orEmpty()
     private fun markPending(key: String) {
-        if(permissionTestMode || pendingTestQuarantineAck) {
-            if (':' !in key) localOnlyEntryIds=localOnlyEntryIds+key
-            return
-        }
+        if(session!=null)return
         check(prefs.edit().putStringSet("pendingV3", pending() + key).putStringSet("abandonedUploads",abandoned()-key).commit())
     }
 
@@ -301,11 +550,11 @@ class Store(context: Context) {
     }
 
     @Synchronized
-    fun entriesToPush() = allEntries.filter { it.id !in localOnlyEntryIds && it.id in pending() }
+    fun entriesToPush() = allEntries.filter { !isLocalOnlyEntry(it.id) && it.id in pending() }
 
     @Synchronized
     fun itemsToPush() = _lists.value.flatMap { (key, items) ->
-        items.filter { "$key:${it.id}" !in localOnlyItemKeys && "$key:${it.id}" in pending() }.map { key to it }
+        items.filter { "$key:${it.id}" !in reviewKeys && "$key:${it.id}" !in localOnlyItemKeys && "$key:${it.id}" in pending() }.map { key to it }
     }
 
     // A rejection without a server copy is retryable until explicitly dismissed.
@@ -367,7 +616,7 @@ class Store(context: Context) {
         var changed = false
         for (r in remote) {
             val local = map[r.id]
-            if (r.id in pending() || r.id in localOnlyEntryIds) continue
+            if (r.id in pending() || isLocalOnlyEntry(r.id)) continue
             if (local == null || r.updatedAt > local.updatedAt || r.id in rejectedEntries) {
                 if(local != null && r.id !in sigUploaded && signatureFile(r.id)!=null){
                     val copy=JSONObject().put("id",local.id).put("form",local.formId)
@@ -394,7 +643,7 @@ class Store(context: Context) {
         var all = _lists.value
         var changed = false
         for ((key, r) in remote) {
-            if ("$key:${r.id}" in pending() || "$key:${r.id}" in localOnlyItemKeys) continue
+            if ("$key:${r.id}" in pending() || "$key:${r.id}" in reviewKeys || "$key:${r.id}" in localOnlyItemKeys) continue
             val current = all[key].orEmpty()
             val local = current.firstOrNull { it.id == r.id }
             if (local == null) {
@@ -413,29 +662,17 @@ class Store(context: Context) {
 
     /** Central changes win over local test edits only when the central version changes. */
     @Synchronized
-    fun applyTestItems(remote: List<Pair<String, ManagedItem>>, restore: Boolean = false) {
-        val versions = readVersionMap("testRemoteItems").toMutableMap()
-        var all = _lists.value
-        val centralKeys = remote.map { (key, item) -> "$key:${item.id}" }.toSet()
-        if (restore) {
-            all = all.mapValues { (key, items) -> items.filter { "$key:${it.id}" !in localOnlyItemKeys || "$key:${it.id}" in centralKeys } }
-        }
-        for ((key, item) in remote) {
-            val k = "$key:${item.id}"
-            if (restore || versions[k] != item.updatedAt) {
-                val current = all[key].orEmpty()
-                all = all + (key to (if (current.any { it.id == item.id }) current.map { if (it.id == item.id) item else it } else current + item))
-                versions[k] = item.updatedAt
-                // Downloaded configuration must not become an upload on leaving test mode.
-                localOnlyItemKeys = localOnlyItemKeys + k
-            }
-        }
-        saveLists(all)
-        _lists.value = all
-        if (restore) {
-            localOnlyItemKeys = localOnlyItemKeys - centralKeys
-            prefs.edit().remove("testRemoteItems").apply()
-        } else writeVersionMap("testRemoteItems", versions)
+    fun applyTestItems(remote: List<Pair<String, ManagedItem>>) {
+        val j=session ?: return
+        val versions=j.getJSONObject("versions")
+        val changes=remote.filter { (k,it) -> !j.getJSONObject("uncertain").has("$k:${it.id}") && versions.optLong("$k:${it.id}",-1)!=it.updatedAt }
+        if(changes.isEmpty())return
+        persist(j.put("listWrite",true))
+        val updated=mergeLists(_lists.value,changes,emptySet())
+        saveLists(updated)
+        _lists.value=updated
+        changes.forEach { (k,it)->versions.put("$k:${it.id}",it.updatedAt) }
+        persist(j.put("listWrite",false))
     }
 
     fun signatureBytes(entryId: String): ByteArray? = signatureFile(entryId)?.readBytes()
@@ -474,6 +711,7 @@ class Store(context: Context) {
             }
         } catch (e: Exception) {
             // Beschaedigte Datei nicht ueberschreiben, sondern sichern.
+            if(session!=null || background) throw e
             entriesFile.renameTo(File(dir, "entries.corrupt.${System.currentTimeMillis()}.json"))
             emptyList()
         }
@@ -490,7 +728,7 @@ class Store(context: Context) {
                     .put("name", e.signerName).put("v", v).put("u", e.updatedAt).put("d", e.deleted),
             )
         }
-        writeAtomic(entriesFile, arr.toString())
+        writeAtomic(target("entries.json"), arr.toString())
     }
 
     private fun loadLists(): Map<String, List<ManagedItem>> {
@@ -511,6 +749,7 @@ class Store(context: Context) {
                 }
                 fileExisted = true
             } catch (e: Exception) {
+                if(session!=null || background) throw e
                 listsFile.renameTo(File(dir, "lists.corrupt.${System.currentTimeMillis()}.json"))
                 result.clear()
             }
@@ -551,7 +790,7 @@ class Store(context: Context) {
                 changed = true
             }
         }
-        if (changed) saveLists(result)
+        if (changed && !background && !restoring && session==null && !permissionTestMode && !pendingTestQuarantineAck) saveLists(result)
         return result
     }
 
@@ -566,15 +805,27 @@ class Store(context: Context) {
             }
             root.put(key, arr)
         }
-        writeAtomic(listsFile, root.toString())
+        writeAtomic(target("lists.json"), root.toString())
     }
 
     private fun writeAtomic(target: File, text: String) {
         val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(target)) {
-            target.writeText(text)
-            tmp.delete()
+        tmp.outputStream().use { it.write(text.toByteArray()); it.fd.sync() }
+        check(tmp.renameTo(target))
+    }
+    init {
+        if(!background){
+            if(session==null && (permissionTestMode || pendingTestQuarantineAck))
+                openSession(if(pendingTestQuarantineAck)"WAIT_ACK" else "ACTIVE",true)
+            when(state.value){
+                "CLEANING" -> runCatching { resumeCleanup() }
+                "WAIT_ACK" -> pendingTestQuarantineAck=true
+                "ACTIVE" -> {
+                    permissionTestMode=true
+                    pendingTestQuarantineAck=false
+                }
+            }
         }
     }
+
 }

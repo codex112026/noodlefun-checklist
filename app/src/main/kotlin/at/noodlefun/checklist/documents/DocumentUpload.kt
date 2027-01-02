@@ -106,7 +106,7 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
         try{runUploads()}catch(e:CancellationException){throw e}catch(e:Exception){Result.retry()}
     }
     private suspend fun runUploads():Result=withContext(Dispatchers.IO){
-        val store=Store(applicationContext)
+        val store=Store(applicationContext,background=true)
         val owner=ownerFor(store)
         if(owner.isBlank())return@withContext Result.success()
         val q=DocumentQueue(applicationContext);val cache=ConfigCache(applicationContext)
@@ -114,13 +114,15 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
         val token=store.syncToken
         fun isolate(){
             q.entries().filter{it.second.optString("owner")==owner&&it.second.optString("status")=="pending"}.forEach{(m,j)->
-                j.put("status","quarantine");m.writeJson(j)
+                j.put("status","quarantine").put("lastError","test_isolation")
+                    .put("testCutoff",store.formalCutoff)
+                m.writeJson(j)
             }
-            cache.clear(owner);cache.setStatus(owner,"Testdaten isoliert · 测试期间队列已隔离")
+            cache.setStatus(owner,"Testdaten isoliert · 测试期间队列已隔离")
         }
         var config:UploadConfig?=null
         if(store.activationPending)return@withContext Result.success()
-        if(store.permissionTestMode||store.pendingTestQuarantineAck){isolate();return@withContext Result.success()}
+        if(store.inSession){isolate();return@withContext Result.success()}
         if(!store.permissionCanView||!store.permissionCanFill||"wareneingang" !in store.permissionVisibleForms){
             cache.clear(owner);return@withContext Result.success()
         }
@@ -152,7 +154,7 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
         var retry=false
         val target=inputData.getString("documentId").orEmpty()
         for((meta,j) in q.entries().filter{it.second.optString("owner")==owner && matchesDocument(target,it.second.optString("id"))}){
-            if(isStopped||ownerFor(store)!=owner||store.permissionTestMode||store.pendingTestQuarantineAck)return@withContext Result.retry()
+            if(isStopped||ownerFor(store)!=owner||store.inSession)return@withContext Result.retry()
             if(j.optString("status")=="uploaded"){
                 // Only after verified upload and local copy; a missing/replaced
                 // user document is not deleted or silently replaced.
@@ -160,7 +162,21 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
                 q.spool(j.getString("id")).delete()
                 q.prune(meta,j,cfg.keepDays,System.currentTimeMillis());continue
             }
+            // Only resume after a fresh server authorization, never from cached credentials.
+            if(j.optString("status")=="quarantine" && j.optString("lastError")=="test_isolation" &&
+                j.optBoolean("eligible") && j.optLong("created") in 1L until j.optLong("testCutoff") &&
+                j.optString("destination")==cfg.destination && store.hasRelease(owner)){
+                j.put("status","pending").remove("lastError")
+                meta.writeJson(j)
+            }
             if(j.optString("status")!="pending"||!j.optBoolean("eligible"))continue
+            if(store.needsDocumentReview(owner,j.optLong("created"),j.optString("destination"),cfg.destination) &&
+                j.optString("reviewedAfterTest")!=store.releaseId){
+                val changed=j.optString("destination").isNotBlank() && j.optString("destination")!=cfg.destination
+                j.put("status","quarantine").put("lastError",if(changed)"destination_changed" else "test_isolation")
+                meta.writeJson(j)
+                continue
+            }
             if(j.optLong("size")>64L*1024*1024){
                 if(j.optString("lastError")!="invalid"){event(j,"failed","invalid");j.put("lastError","invalid");meta.writeJson(j)}
                 continue
@@ -216,13 +232,13 @@ internal class DocumentUploadWorker(context:Context,params:WorkerParameters):Cor
         private val runMutex=Mutex()
         suspend fun recover(context:Context,id:String,expectedDestination:String?=null):Boolean=runMutex.withLock {
             withContext(Dispatchers.IO){
-                val store=Store(context);val owner=ownerFor(store)
-                if(owner.isBlank()||store.activationPending||store.permissionTestMode||store.pendingTestQuarantineAck)return@withContext false
+                val store=Store(context,background=true);val owner=ownerFor(store)
+                if(owner.isBlank()||store.activationPending||store.inSession)return@withContext false
                 val response=runCatching{http("GET","${httpsOrigin(store.syncUrl)}/api/homedrop/config",store.syncToken)}.getOrNull()
                 val cfg=response?.json?.takeIf{response?.code==200&&it.optBoolean("configured")}?.let{runCatching{UploadConfig.from(it)}.getOrNull()}?:return@withContext false
-                if(ownerFor(store)!=owner||store.activationPending||store.permissionTestMode||store.pendingTestQuarantineAck)return@withContext false
+                if(ownerFor(store)!=owner||store.activationPending||store.inSession)return@withContext false
                 if(expectedDestination!=null && expectedDestination!=cfg.destination)return@withContext false
-                DocumentQueue(context).requeue(id,owner,cfg.destination,expectedDestination!=null)
+                DocumentQueue(context).requeue(id,owner,cfg.destination,expectedDestination!=null,store.releaseId)
             }
         }
         fun schedule(context:Context,urgent:Boolean=false,documentId:String?=null){

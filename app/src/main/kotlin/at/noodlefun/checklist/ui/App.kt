@@ -32,9 +32,10 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-          if (vm.testMode) {
+          val phase by vm.store.testPhase.collectAsStateWithLifecycle()
+          if (vm.testMode || phase.isNotEmpty()) {
             Text(
-                "测试阶段 · TESTMODUS：本设备数据仅保存在本机，不会同步到中央数据库。",
+                if(phase=="WAIT_ACK" || phase=="CLEANING") "Testabschluss läuft · 正在完成测试初始化" else "测试阶段 · TESTMODUS：本设备数据仅保存在本机，不会同步到中央数据库。",
                 modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.error).padding(10.dp),
                 color = MaterialTheme.colorScheme.onError,
                 style = MaterialTheme.typography.labelLarge,
@@ -49,6 +50,7 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
             )
           }
           Box(Modifier.weight(1f).fillMaxWidth()) {
+            androidx.compose.runtime.key(phase.isNotEmpty()) {
             when (val r = vm.route) {
                 Route.Home -> HomeScreen(vm, update, onShowUpdate = updateVm::manualCheck)
                 is Route.Form -> when (r.id) {
@@ -73,6 +75,7 @@ fun App(updateVm: UpdateViewModel, vm: AppViewModel) {
                 Route.Settings -> SettingsScreen(vm)
                 is Route.ListEdit -> if (vm.store.permissionCanManageForms) ListEditScreen(vm, r.key, r.freqFilter) else HomeScreen(vm, update, onShowUpdate = updateVm::manualCheck)
                 Route.Info -> InfoScreen(vm, update, onCheck = updateVm::manualCheck)
+            }
             }
           }
         }

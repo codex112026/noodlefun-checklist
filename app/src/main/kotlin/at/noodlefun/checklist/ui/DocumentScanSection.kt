@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<String>){
     val context=LocalContext.current
-    val testScan=vm.testMode || vm.store.permissionTestMode || vm.store.pendingTestQuarantineAck
+    val testScan=vm.testMode || vm.store.inSession
     val owner=scanOwner(ownerFor(vm.store),testScan)
     var launchedOwner by rememberSaveable { mutableStateOf<String?>(null) }
     val queue=remember(context){DocumentQueue(context.applicationContext)}
@@ -79,7 +79,11 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
         busy=true
         scope.launch{
             try{
-                val draft=withContext(Dispatchers.IO){queue.saveDraft(originalOwner,uri)}
+                val draft=withContext(Dispatchers.IO){
+                    val file=queue.saveDraft(originalOwner,uri)
+                    if(originalOwner.startsWith("test-"))vm.store.noteDraft(originalOwner,shaFile(file))
+                    file
+                }
                 if(latestOwner!=originalOwner){status="Gerät gewechselt · 身份已变化，扫描已保留";return@launch}
                 pending=true
                 // The PDF has already been saved. OCR failure never destroys the

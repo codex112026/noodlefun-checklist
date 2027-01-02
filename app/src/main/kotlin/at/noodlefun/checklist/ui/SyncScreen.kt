@@ -61,6 +61,8 @@ fun SyncScreen(vm: AppViewModel) {
         }
         Text("Server · 服务器: ${vm.store.syncUrl}", fontWeight = FontWeight.SemiBold)
         var refresh by remember { mutableStateOf(0) }
+        val heldCount=vm.store.reviewCount
+        if(heldCount>0)Text("Zu prüfen · 待核对 $heldCount",style=MaterialTheme.typography.bodySmall)
         val copies=remember(refresh,vm.syncBusy,vm.syncStatus){vm.store.conflicts()}
         if(!vm.testMode && vm.store.permissionCanView && copies.isNotEmpty()){
             var expanded by remember { mutableStateOf(false) }
