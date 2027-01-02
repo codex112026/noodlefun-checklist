@@ -108,6 +108,8 @@ function describe(e) {
       break;
     case 'wareneingang': {
       out.push('Lieferant: ' + (v.supplier || '') + (v.docnr ? ' · Rn./Ls.-Nr.: ' + v.docnr : ''));
+      if(v.docdate)out.push('Rechnungsdatum · 发票日期: '+v.docdate);
+      if(v.docref)out.push('Lieferschein-Nr. · 关联送货单号: '+v.docref);
       const n = parseInt(v.lines || '0', 10);
       for (let i = 0; i < n; i++) {
         out.push(`${[v[`l${i}.ware`], v[`l${i}.menge`]].filter(Boolean).join(', ')}${v[`l${i}.ware`] || v[`l${i}.menge`] ? ' · ' : ''}Verpackung ${yn(v[`l${i}.pack`])} · Frische ${yn(v[`l${i}.fresh`])} · Kennzeichnung ${yn(v[`l${i}.label`])} · Temp. OK ${yn(v[`l${i}.tempok`])} · Temp ${v[`l${i}.temp`] || '–'} · ${({ angenommen: 'Angenommen', teilweise: 'Teilweise angenommen', abgelehnt: 'Zurückgewiesen' })[v[`l${i}.accept`]] || '–'}`);
@@ -528,7 +530,53 @@ async function viewHomeDrop(){
   });
 }
 
-const VIEWS = { entries: viewEntries, lists: viewLists, archive: viewArchive, export: viewExport, emails: viewEmails, devices: viewDevices, homedrop: viewHomeDrop };
+async function viewTemplates(){
+  const {templates}=await api('/api/admin/templates');
+  if(state.tab!=='templates')return;
+  const suppliers=new Map(), formats=new Map();
+  function add(map,key,value){
+    if(!map.has(key))map.set(key,new Set());
+    map.get(key).add(value);
+  }
+  for(const t of templates.filter(t=>!['deleted','disabled'].includes(t.status))){
+    add(suppliers,t.issuer,t.supplier.toLowerCase());
+    add(formats,t.issuer+'|'+t.kind,t.prefix+'|'+t.digits);
+  }
+  const labels={enabled:'Aktiv · 已启用',disabled:'Inaktiv · 已停用',deleted:'Gelöscht · 已删除',auto:'Automatisch · 自动'};
+  const actions={enabled:'Aktivieren · 启用',disabled:'Deaktivieren · 停用',reset:'Zurücksetzen · 重置',deleted:'Löschen · 删除'};
+  const rows=templates.map((t,i)=>{
+    const conflict=!['deleted','disabled'].includes(t.status) &&
+      (suppliers.get(t.issuer)?.size>1 || formats.get(t.issuer+'|'+t.kind)?.size>1);
+    const buttons=t.status==='deleted'?'':Object.entries(actions).filter(([k])=>k!==t.status)
+      .map(([k,label])=>'<button class="'+(k==='deleted'?'danger':'ghost')+'" data-index="'+esc(i)+'" data-status="'+esc(k)+'">'+esc(label)+'</button>').join(' ');
+    const badge=t.active?'is-active':t.status==='auto'?'is-pending':'is-off';
+    return '<tr><td>'+esc(t.supplier)+(conflict?'<br><span class="status-pill is-off">Konflikt · 冲突</span>':'')+
+      '</td><td>'+esc(t.issuer)+'</td><td>'+esc(t.kind)+'</td><td>'+esc(t.prefix)+'</td><td>'+esc(t.digits)+
+      '</td><td>'+esc(t.votes)+'</td><td><span class="status-pill '+badge+'">'+esc(labels[t.status])+
+      (t.status==='auto'?(t.active?' ✓':' · 待确认'):'')+'</span></td><td>'+esc(fmtDT(t.updated_at))+'</td><td>'+buttons+'</td></tr>';
+  });
+  $('#view').innerHTML='<h2>Vorlagen · 学习模板</h2>'+
+    '<p class="muted">Automatisch ab 3 verschiedenen Belegnummern. · 自动规则需 3 个不同单号。停用后可重新启用，删除后保留标记。</p>'+
+    '<table id="templates"><thead><tr><th>Lieferant · 供应商</th><th>Kennung · 标识</th><th>RN/LS</th><th>Präfix · 前缀</th>'+
+    '<th>Stellen · 位数</th><th>Bestätigungen · 确认次数</th><th>Status · 状态</th><th>Aktualisiert · 更新时间</th><th>Aktionen · 操作</th></tr></thead>'+
+    '<tbody>'+(rows.join('')||'<tr><td colspan="9" class="muted">Keine Vorlagen · 暂无模板</td></tr>')+'</tbody></table>';
+  const grid=$('#templates');
+  grid.onclick=async event=>{
+    const button=event.target.closest('button[data-status]');
+    if(!button || grid.inert)return;
+    const t=templates[Number(button.dataset.index)],status=button.dataset.status;
+    if(status==='reset' && !confirm(t.supplier+' · '+t.kind+'\nAlle Stimmen löschen und auf Automatik zurücksetzen? · 确认清除全部投票并恢复自动学习？'))return;
+    if(status==='deleted' && !confirm(t.supplier+' · '+t.kind+'\nDauerhaft sperren? · 确认删除并永久阻止相同规则重新启用？'))return;
+    grid.inert=true;
+    try{
+      const result=await api('/api/admin/templates/'+encodeURIComponent(t.id)+'/status',{method:'POST',body:{status,updated_at:t.updated_at}});
+      if(result.ok!==true)throw Error('Keine Bestätigung · 操作未确认');
+      if(grid.isConnected)await viewTemplates();
+    }catch(e){alert(e.message)}finally{grid.inert=false}
+  };
+}
+
+const VIEWS = { templates:viewTemplates, entries: viewEntries, lists: viewLists, archive: viewArchive, export: viewExport, emails: viewEmails, devices: viewDevices, homedrop: viewHomeDrop };
 
 function openTab(tab) {
   state.tab = tab;

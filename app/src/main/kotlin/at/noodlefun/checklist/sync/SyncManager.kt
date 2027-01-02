@@ -1,6 +1,9 @@
 package at.noodlefun.checklist.sync
 
 import android.content.Context
+import at.noodlefun.checklist.documents.ScanTemplates
+import at.noodlefun.checklist.documents.ownerFor
+import kotlinx.coroutines.sync.withLock
 import at.noodlefun.checklist.data.Entry
 import at.noodlefun.checklist.data.ManagedItem
 import at.noodlefun.checklist.data.Store
@@ -27,6 +30,7 @@ class SyncManager(private val context: Context, private val store: Store) {
     private class Resp(val code: Int, val body: ByteArray)
 
     private companion object {
+        val templateLock=kotlinx.coroutines.sync.Mutex()
         const val CURSOR_OVERLAP = 10_000_000L // 10 s in Server-Einheiten (ms * 1000)
         val ARCHIVE_NAME = Regex("^\\d{4}-\\d{2}_[a-z_]{3,40}\\.pdf$")
     }
@@ -90,6 +94,44 @@ class SyncManager(private val context: Context, private val store: Store) {
     }
 
     // ---------- Abgleich ----------
+
+    // Keep template transport independent of record and signature acknowledgements.
+    internal suspend fun syncTemplates(onlyPending:Boolean=false):Boolean = templateLock.withLock {
+        withContext(Dispatchers.IO){
+            val owner=ownerFor(store)
+            val rules=ScanTemplates(context,store,owner)
+            val base=store.syncUrl
+            val token=store.syncToken
+            fun permitted()=rules.allowed() && store.syncUrl==base && store.syncToken==token
+            try {
+                if(!permitted() || (onlyPending && !rules.hasPending()))return@withContext true
+                var failed=false
+                if(store.permissionCanFill){
+                    for(vote in rules.pending()){
+                        if(!permitted() || !store.permissionCanFill)return@withContext true
+                        val res=request("POST","$base/api/templates/confirm",token,vote.toString().toByteArray(),"application/json")
+                        if(res.code==404 || res.code==403 || res.code==401)return@withContext true
+                        if(res.code!=200){failed=true;break}
+                        val receipt=JSONObject(String(res.body))
+                        if(!receipt.optBoolean("ok") || receipt.optString("id")!=vote.getString("id")){
+                            failed=true
+                            break
+                        }
+                        rules.acknowledge(vote.getString("number_hash"))
+                    }
+                }
+                if(!permitted())return@withContext true
+                val res=request("GET","$base/api/templates",token,null,null)
+                when(res.code){
+                    200 -> if(permitted())rules.refresh(JSONObject(String(res.body)))
+                    401,403,404 -> return@withContext true
+                    else -> return@withContext false
+                }
+                !failed && (!store.permissionCanFill || !rules.hasPending())
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){false}
+        }
+    }
 
     private fun acknowledgeTestExit(base:String,token:String):SyncResult {
         store.requireSameOwner()
@@ -230,6 +272,7 @@ class SyncManager(private val context: Context, private val store: Store) {
         if (round < pushRounds || more) throw SyncException("Synchronisierung unvollständig · 同步未完成，已保留待同步数据")
         store.lastPush = started
         store.lastSyncAt = System.currentTimeMillis()
+        syncTemplates()
         SyncResult(pushEntries.count { it.id !in store.rejectedEntries }, pulledEntries, pulledItems, store.rejectedEntries.size+store.rejectedItems.size+store.conflicts().size, archiveConflicts, uploadFailures, downloadFailures)
     }
 

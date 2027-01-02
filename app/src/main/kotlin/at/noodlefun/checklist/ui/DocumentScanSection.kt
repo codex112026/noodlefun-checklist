@@ -48,6 +48,8 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
     var suggestion by remember(owner){mutableStateOf(DocumentInfo("","",""))}
     var supplier by remember(owner){mutableStateOf("")}
     var number by remember(owner){mutableStateOf("")}
+    var invoiceDay by remember(owner){mutableStateOf("")}
+    var references by remember(owner){mutableStateOf("")}
     var type by remember(owner){mutableStateOf("")}
     var error by remember(owner){mutableStateOf("")}
     var discard by remember(owner){mutableStateOf(false)}
@@ -72,6 +74,8 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
         supplier=d["supplier"].ifBlank{result.supplier}
         number=d["docnr"].ifBlank{result.number}
         type=d["docType"].ifBlank{result.type}
+        invoiceDay=if(type=="RN")result.date else ""
+        references=if(type=="RN")result.refs.joinToString(", ") else ""
         error="";show=true
     }
     fun storeScan(uri:android.net.Uri,first:android.net.Uri?,originalOwner:String){
@@ -86,6 +90,11 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
                 }
                 if(latestOwner!=originalOwner){status="Gerät gewechselt · 身份已变化，扫描已保留";return@launch}
                 pending=true
+                // Clear only after the new draft was saved for this owner.
+                d["docdate"]=""
+                d["docref"]=""
+                invoiceDay=""
+                references=""
                 // The PDF has already been saved. OCR failure never destroys the
                 // draft or prevents manual confirmation.
                 var bitmap:android.graphics.Bitmap?=null
@@ -220,14 +229,27 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
             OutlinedTextField(value=supplier,onValueChange={supplier=it},label={Text("Lieferant · 供应商")},singleLine=true)
             HistoryChips(suppliers){supplier=it}
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                FilterChip(selected=type=="LS",onClick={type="LS"},label={Text("LS · 送货单")})
+                FilterChip(selected=type=="LS",onClick={type="LS";invoiceDay="";references=""},label={Text("LS · 送货单")})
                 FilterChip(selected=type=="RN",onClick={type="RN"},label={Text("RN · 发票")})
             }
             OutlinedTextField(value=number,onValueChange={number=it},label={Text("Belegnummer · 单据编号")},singleLine=true)
+            if(type=="RN"){
+                OutlinedTextField(value=invoiceDay,onValueChange={invoiceDay=it},
+                    label={Text("Rechnungsdatum · 发票日期")},placeholder={Text("yyyy-MM-dd")},singleLine=true)
+                OutlinedTextField(value=references,onValueChange={references=it},
+                    label={Text("Lieferschein-Nr. · 关联送货单号")},placeholder={Text("Mit Komma trennen · 逗号分隔")})
+            }
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
         }},
         confirmButton={NfButton(enabled=!busy&&canScan,onClick={
-            val info=DocumentInfo(supplier.trim(),type,number.trim())
+            val date=if(type=="RN" && invoiceDay.isNotBlank()){
+                parseInvoiceDate(invoiceDay.trim())?.toString() ?: run {
+                    error="Ungültiges Datum · 日期无效";return@NfButton
+                }
+            }else ""
+            val refs=if(type=="RN") references.split(',', '，').map { it.trim() }
+                .filter { it.isNotBlank() && !it.equals(number.trim(),true) }.distinct() else emptyList()
+            val info=DocumentInfo(supplier.trim(),type,number.trim(),date,refs)
             if(!info.valid){error="Bitte alle Belegdaten ergänzen · 请补全信息";return@NfButton}
             val confirmedOwner=owner
             val confirmedIssuer=issuer
@@ -238,13 +260,24 @@ internal fun DocumentScanSection(vm:AppViewModel,d:FormDraft,suppliers:List<Stri
                     val job=withContext(Dispatchers.IO){
                         queue.finalize(confirmedOwner,info,cfg,confirmedOwner==latestOwner && vm.store.syncConfigured&&!vm.store.permissionTestMode&&!vm.store.pendingTestQuarantineAck)
                     }
-                    if(latestOwner==confirmedOwner){d["supplier"]=info.supplier;d["docnr"]=info.number;d["docType"]=info.type;reviewed=false;pending=false;show=false}
-                    if(!testScan && latestOwner==confirmedOwner && confirmedIssuer.isNotBlank()){
-                        runCatching { templates.confirmed(confirmedIssuer,info) }
-                    }
+                    if(latestOwner==confirmedOwner){d["supplier"]=info.supplier;d["docnr"]=info.number;d["docType"]=info.type
+                        d["docdate"]=info.date
+                        d["docref"]=info.refs.joinToString(", ")
+                        reviewed=false;pending=false;show=false}
+                    val learningFailed = if(!testScan && latestOwner==confirmedOwner && confirmedIssuer.isNotBlank()){
+                        try {
+                            withContext(Dispatchers.IO){
+                                if(templates.confirmed(confirmedIssuer,info))
+                                    at.noodlefun.checklist.sync.TemplateUploadWorker.schedule(context.applicationContext)
+                            }
+                            false
+                        } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                        catch(_:Exception){true}
+                    } else false
                     lastPdf=android.net.Uri.parse(job.getString("uri"))
                     updateQueue()
                     status=if(job.optBoolean("eligible"))"PDF gespeichert · 已保存，等待自动上传" else "PDF lokal gespeichert · 仅本地保存"
+                    if(learningFailed)status+=" · Vorlage nicht bestätigt · 模板学习未确认"
                     if(job.optBoolean("eligible"))DocumentUploadWorker.schedule(context.applicationContext,true,job.getString("id"))
                 }catch(e:Exception){error="Speichern fehlgeschlagen; Scan bleibt erhalten · 保存失败，扫描已保留"}
                 finally{busy=false}

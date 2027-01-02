@@ -187,7 +187,8 @@ object Reports {
                 rows.add(
                     listOf(
                         Cell(fmtDateTime(e.timeMillis)),
-                        Cell(v["docnr"].orEmpty()),
+                        Cell(listOfNotNull(v["docnr"],v["docdate"]?.takeIf { it.isNotBlank() }?.let { "RN-Datum: $it" },
+                            v["docref"]?.takeIf { it.isNotBlank() }?.let { "LS: $it" }).joinToString("\n")),
                         Cell(v["supplier"].orEmpty()),
                     ) + (if (legacy) listOf(Cell(v["l$i.ware"].orEmpty()), Cell(v["l$i.menge"].orEmpty())) else emptyList()) + listOf(
                         yn("pack"), yn("fresh"), yn("label"),

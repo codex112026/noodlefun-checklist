@@ -17,6 +17,7 @@ function makeD1() {
   db.exec(readFileSync(new URL('../migrations/0009_signature_owner.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0010_homedrop_security_events.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0011_signature_version.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0012_scan_templates.sql', import.meta.url), 'utf8'));
   db.exec("UPDATE authorized_emails SET can_manage_forms = 1 WHERE email = 'Shuhui@example.com'");
   const wrap = (sql) => {
     const stmt = db.prepare(sql);
@@ -542,6 +543,55 @@ await ok('Permission reduction rotates token; migration checks new token and adm
     assert.equal((await admin('PUT','/api/admin/homedrop/config',{...migration,migrationConfirmed:true,adminPassword:env.ADMIN_PASSWORD})).status,200);
     assert.equal((await env.DB.prepare("SELECT verified FROM homedrop_security_events ORDER BY id DESC LIMIT 1").first()).verified,1);
   }finally{globalThis.fetch=real}
+});
+
+await ok('Scan templates: device access, unique votes, status and quarantine',async()=>{
+  const email='scan-rules@example.com';
+  await admin('POST','/api/admin/emails',{email});
+  const permissions={canView:true,canFill:true,visibleForms:['wareneingang']};
+  const set=async changes=>assert.equal((await admin('POST','/api/admin/emails/'+email+'/permissions',
+    {...permissions,...changes})).status,200);
+  await set({});
+  const activate=async name=>j(await call('POST','/api/activate',{headers:{'cf-connecting-ip':'192.0.2.218'},body:{email,name}}));
+  const pending=await activate('Scanner A');
+  const get=d=>dev(d.token,'GET','/api/templates');
+  const vote=(d,n)=>dev(d.token,'POST','/api/templates/confirm',{
+    issuer:'handel.example',kind:'RN',supplier:'Handel KG',prefix:'AB',digits:5,number_hash:n.repeat(64)
+  });
+  assert.equal((await get(pending)).status,403);
+  const a=await approve(pending), b=await approve(await activate('Scanner B'));
+  const first=await j(await vote(a,'1'));
+  assert.equal(first.ok,true);
+  const row=async()=> (await j(await get(b))).templates.find(t=>t.id===first.id);
+  const change=async status=>assert.equal((await admin('POST','/api/admin/templates/'+first.id+'/status',{status})).status,200);
+  assert.equal((await vote(b,'1')).status,200);
+  assert.equal((await row()).votes,1);
+  await vote(a,'2');
+  assert.equal((await row()).active,false);
+  await vote(a,'3');
+  assert.equal((await row()).active,true);
+  await change('disabled');
+  await vote(b,'4');
+  assert.equal((await row()).active,false);
+  assert.equal((await row()).status,'disabled');
+  await change('reset');
+  assert.equal((await row()).votes,0);
+  assert.equal((await row()).status,'auto');
+  await change('enabled');
+  assert.equal((await row()).active,true);
+  await change('deleted');
+  await vote(a,'5');
+  assert.equal((await row()).status,'deleted');
+  assert.equal((await row()).votes,0);
+  assert.equal((await call('GET','/api/admin/templates')).status,401);
+  await set({canFill:false});
+  assert.equal((await get(a)).status,200);
+  assert.equal((await vote(a,'6')).status,403);
+  for(const mode of [{visibleForms:[]},{canView:false},{testMode:true},{testMode:false,confirmEmail:email}]){
+    await set(mode);
+    assert.equal((await get(a)).status,403);
+    assert.equal((await vote(b,'7')).status,403);
+  }
 });
 
 await ok('logout loescht Cookie', async () => {

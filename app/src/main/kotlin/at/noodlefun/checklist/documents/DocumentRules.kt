@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal data class DocumentInfo(val supplier: String, val type: String, val number: String) {
+internal data class DocumentInfo(val supplier: String, val type: String, val number: String, val date:String="", val refs:List<String> = emptyList()) {
     val valid get() = supplier.isNotBlank() && number.isNotBlank() && type in setOf("LS", "RN")
 }
 
@@ -33,7 +33,29 @@ internal data class Naming(val date: String = "yy-MM-dd", val separator: String 
     }
 }
 
-internal fun recognizeDocument(text: String, suppliers: List<String>): DocumentInfo {
+internal fun parseInvoiceDate(value:String):LocalDate? = runCatching {
+    val pattern=when {
+        '-' in value -> "uuuu-MM-dd"
+        value.length==8 -> "dd.MM.uu"
+        else -> "dd.MM.uuuu"
+    }
+    LocalDate.parse(value,DateTimeFormatter.ofPattern(pattern,Locale.ROOT)
+        .withResolverStyle(java.time.format.ResolverStyle.STRICT))
+}.getOrNull()
+
+private fun invoiceDate(text:String,today:LocalDate):String {
+    val tagged=Regex("""(?i)\b(Rechnungsdatum|Belegdatum|Datum)\b[ \t]*[:\-]?\s*(\d{2}\.\d{2}\.(?:\d{4}|\d{2})|\d{4}-\d{2}-\d{2})(?![\d.])""")
+    val matches=tagged.findAll(text).filter { m ->
+        !Regex("""(?i)(?:Liefer|Leistungs|Bestell|Fälligkeit|Zahlbar\s+bis)[\s:-]*$""")
+            .containsMatchIn(text.substring(maxOf(0,m.range.first-32),m.range.first))
+    }.toList()
+    val preferred=matches.filterNot { it.groupValues[1].equals("Datum",true) }
+    val date=preferred.ifEmpty { matches }.map { parseInvoiceDate(it.groupValues[2]) }
+        .distinct().singleOrNull() ?: return ""
+    return if(date in today.minusYears(2)..today)date.toString() else ""
+}
+
+internal fun recognizeDocument(text: String, suppliers: List<String>, today:LocalDate=LocalDate.now()): DocumentInfo {
     val t = text.replace('\u00a0', ' ')
     val matches = suppliers.filter { it.isNotBlank() }.distinct()
         .filter { Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).containsMatchIn(t) }
@@ -68,6 +90,8 @@ internal fun recognizeDocument(text: String, suppliers: List<String>): DocumentI
         "LS" -> ls.singleOrNull()
         else -> null
     }.orEmpty()
+    if(type=="RN")return DocumentInfo(supplier,type,primary,invoiceDate(t,today),
+        ls.distinctBy { it.uppercase(Locale.ROOT) }.filterNot { ref -> rn.any { it.equals(ref,true) } })
     return DocumentInfo(supplier,type,primary)
 }
 

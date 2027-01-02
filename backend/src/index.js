@@ -465,10 +465,65 @@ async function revokeDevices(env,field,value) {
     env.DB.prepare(`UPDATE devices SET revoked=1,homedrop_allowed=0 WHERE ${field}=?`).bind(value)
   ]);
 }
+async function listTemplates(db) {
+  const {results}=await db.prepare(
+    'SELECT t.*, (SELECT count(*) FROM scan_template_votes v WHERE v.template_id=t.id) AS votes '+
+    'FROM scan_templates t ORDER BY t.issuer,t.kind,t.updated_at DESC'
+  ).all();
+  return json({templates:results.map(t=>({...t,active:t.status==='enabled'||(t.status==='auto'&&t.votes>=3)}))},
+    200,{'cache-control':'private, no-store'});
+}
+
+async function deviceTemplates(request,env,write) {
+  const dev=await authDevice(request,env,true);
+  if(!dev)return fail(401,'Gerät nicht gekoppelt');
+  const p=dev.permissions;
+  if(!dev.approved || p.testMode || dev.testModeQuarantine || !p.canView ||
+      !p.visibleForms.includes('wareneingang') || (write && !p.canFill))return fail(403,'Keine Berechtigung');
+  if(!write)return listTemplates(env.DB);
+  const data=await readJson(request,2048);
+  const {issuer,kind,supplier,prefix,digits,number_hash}=data||{};
+  if(![issuer,kind,supplier,prefix,number_hash].every(v=>typeof v==='string') ||
+      !/^(?:ATU[0-9]{8}|[a-z0-9-]{2,50}\.[a-z]{2,12})$/.test(issuer) ||
+      !['RN','LS'].includes(kind) || supplier!==supplier.trim() || !/^[\p{L}0-9 &.'’/-]{2,96}$/u.test(supplier) ||
+      !/^[A-Z]{1,8}-?$/.test(prefix) || !Number.isInteger(digits) || digits<3 || digits>16 ||
+      !/^[a-f0-9]{64}$/.test(number_hash))return fail(400,'Ungültige Vorlage');
+  const id=await sha256Hex([issuer,kind,supplier.toLowerCase(),prefix,digits].join('|'));
+  if(data.id!==undefined && data.id!==id)return fail(400,'Vorlagen-ID ungültig');
+  const db=env.DB,now=Date.now();
+  // One transaction: a retry cannot add a second vote or revive a tombstone.
+  await db.batch([
+    db.prepare('INSERT OR IGNORE INTO scan_templates(id,issuer,kind,supplier,prefix,digits,created_at,updated_at) '+
+      'SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM scan_template_votes WHERE number_hash=?)')
+      .bind(id,issuer,kind,supplier,prefix,digits,now,now,number_hash),
+    db.prepare('INSERT OR IGNORE INTO scan_template_votes(number_hash,template_id,device_id,created_at) '+
+      "SELECT ?,id,?,? FROM scan_templates WHERE id=? AND status!='deleted'").bind(number_hash,dev.id,now,id),
+    db.prepare('UPDATE scan_templates SET updated_at=max(updated_at+1,?) WHERE id=? AND changes()=1').bind(now,id)
+  ]);
+  return json({ok:true,id});
+}
+
+async function changeTemplate(request,db,id) {
+  const {status,updated_at}=await readJson(request,512)||{};
+  if(!['enabled','disabled','deleted','reset'].includes(status))return fail(400,'Status ungültig');
+  const current=await db.prepare('SELECT status,updated_at FROM scan_templates WHERE id=?').bind(id).first();
+  if(!current)return fail(404,'Vorlage fehlt');
+  if(current.status==='deleted' || (updated_at!==undefined && updated_at!==current.updated_at))
+    return fail(409,'Vorlage geändert · 请刷新页面');
+  const ops=[db.prepare("UPDATE scan_templates SET status=?,updated_at=max(updated_at+1,?) WHERE id=? AND updated_at=? AND status!='deleted'")
+    .bind(status==='reset'?'auto':status,Date.now(),id,current.updated_at)];
+  if(status==='reset')ops.push(db.prepare('DELETE FROM scan_template_votes WHERE template_id=? AND changes()=1').bind(id));
+  const [result]=await db.batch(ops);
+  return result.meta.changes ? json({ok:true}) : fail(409,'Vorlage geändert · 请刷新页面');
+}
+
 async function adminRoutes(request, env, url, path, method) {
   await requireAdmin(request, env);
   let m;
 
+  if(path==='/api/admin/templates' && method==='GET')return listTemplates(env.DB);
+  if(method==='POST' && (m=path.match(/^\/api\/admin\/templates\/([a-f0-9]{64})\/status$/)))
+    return changeTemplate(request,env.DB,m[1]);
   if (path === '/api/admin/me') return json({ ok: true });
   if (path.startsWith('/api/admin/homedrop/')) return adminHomeDrop(request, env, path, method);
 
@@ -677,6 +732,8 @@ async function handleApi(request, env, url) {
   if (path === '/api/logout' && method === 'POST') return logout(request,env);
   if (path === '/api/activate' && method === 'POST') return activateDevice(request, env);
 
+  if(path==='/api/templates' && method==='GET')return deviceTemplates(request,env,false);
+  if(path==='/api/templates/confirm' && method==='POST')return deviceTemplates(request,env,true);
   if (path === '/api/activation' && method === 'GET') {
     const dev=await authDevice(request,env,true);
     if(!dev) return fail(401,'Gerät nicht gekoppelt');
