@@ -2,6 +2,10 @@ package at.noodlefun.checklist.ui
 
 import at.noodlefun.checklist.data.Store
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -63,7 +67,20 @@ private fun ReviewPanel(vm:AppViewModel,count:Int,onRefresh:()->Unit) {
                     Text("Zu prüfen · 待核对 $count",style=MaterialTheme.typography.titleLarge)
                     NfTextButton(onClick={open=false},enabled=!vm.reviewBusy){Text("Schließen · 关闭")}
                 }
-                Text("Ausgewählt · 已选 "+chosen.size+" / "+count)
+                val selectable=shown.filter { it.canRelease || it.canDiscard }.map { it.key }.toSet()
+                val canSelect=enabled && selectable.isNotEmpty()
+                val selectionState=when {
+                    selected.isEmpty() -> ToggleableState.Off
+                    selected.containsAll(selectable) -> ToggleableState.On
+                    else -> ToggleableState.Indeterminate
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).triStateToggleable(
+                    state=selectionState, enabled=canSelect, role=Role.Checkbox,
+                    onClick={ selected=if(selectionState==ToggleableState.On) emptySet() else selectable }
+                ),verticalAlignment=Alignment.CenterVertically){
+                    TriStateCheckbox(state=selectionState,onClick=null,enabled=canSelect,modifier=Modifier.padding(horizontal=8.dp))
+                    Text("Alle · 全选    Ausgewählt · 已选 "+chosen.size+" / "+count,style=MaterialTheme.typography.bodyMedium)
+                }
                 if(!uniqueTargets)Text("Doppelte ID · 相同 ID 的副本请分别核对")
                 if(message.isNotEmpty())Text(message)
                 if(!enabled || rows==null)Text(if(vm.syncBusy || rows==null && enabled)"Bitte warten · 请稍候" else "Keine Freigabe · 无权限或处于测试模式")
